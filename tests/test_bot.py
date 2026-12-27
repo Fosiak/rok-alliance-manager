@@ -16,13 +16,20 @@ GUILD_ID = 123456789012345678
 SETTINGS = BotSettings(token="tajny-token", guild_id=GUILD_ID)
 
 
-def run_setup(sync_result=None, sync_error=None):
+def run_setup(sync_result=None, sync_error=None, guilds=()):
     """Wykonuje setup_hook bez łączenia z Discordem i zwraca zarejestrowane dane."""
 
     async def scenario():
         bot = AllianceBot(SETTINGS)
         async with bot:
             bot.tree.sync = AsyncMock(return_value=sync_result or [], side_effect=sync_error)
+
+            async def fetch_guilds(**kwargs):
+                for guild in guilds:
+                    yield guild
+
+            bot.fetch_guilds = fetch_guilds
+            bot._connection.application_id = 42
             await bot.setup_hook()
             guild = discord.Object(id=GUILD_ID)
             names = sorted(command.name for command in bot.tree.get_commands(guild=guild))
@@ -56,8 +63,14 @@ def test_bot_uses_minimal_intents():
 def test_missing_access_gives_readable_startup_error():
     forbidden = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "Missing Access")
 
-    with pytest.raises(StartupError, match="DISCORD_GUILD_ID"):
-        run_setup(sync_error=forbidden)
+    with pytest.raises(StartupError) as error:
+        run_setup(sync_error=forbidden, guilds=[SimpleNamespace(name="Inny serwer", id=777)])
+
+    message = str(error.value)
+    assert f"DISCORD_GUILD_ID w .env: {GUILD_ID}" in message
+    assert "Inny serwer: 777" in message
+    assert "client_id=42" in message
+    assert "tajny-token" not in message
 
 
 @pytest.mark.parametrize(("guild_id", "allowed"), [(GUILD_ID, True), (1, False), (None, False)])

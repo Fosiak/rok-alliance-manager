@@ -15,6 +15,10 @@ log = logging.getLogger(__name__)
 
 EXTENSIONS = ("rok_manager.bot.cogs.general",)
 
+INVITE_PERMISSIONS = discord.Permissions(
+    view_channel=True, send_messages=True, embed_links=True, read_message_history=True
+)
+
 
 class StartupError(RuntimeError):
     """Błąd startu z komunikatem zrozumiałym dla administratora."""
@@ -50,11 +54,34 @@ class AllianceBot(commands.Bot):
         try:
             synced = await self.tree.sync(guild=guild)
         except (discord.Forbidden, discord.NotFound) as error:
-            raise StartupError(
-                "Nie można zarejestrować komend. Sprawdź DISCORD_GUILD_ID oraz to, czy bot "
-                "został zaproszony na ten serwer ze scope bot i applications.commands."
-            ) from error
+            raise StartupError(await self.describe_sync_failure(error)) from error
         log.info("Zarejestrowane komendy: %s", ", ".join(f"/{c.name}" for c in synced))
+
+    async def describe_sync_failure(self, error: discord.HTTPException) -> str:
+        """Opisuje, na jakich serwerach jest bot i jak go zaprosić na właściwy."""
+        guild_id = self.settings.guild_id
+        lines = [
+            f"Nie można zarejestrować komend (błąd Discorda {error.status}, kod {error.code}).",
+            f"Zalogowany bot: {self.user}. DISCORD_GUILD_ID w .env: {guild_id}.",
+        ]
+        try:
+            guilds = [guild async for guild in self.fetch_guilds(limit=10)]
+        except discord.HTTPException:
+            lines.append("Nie udało się pobrać listy serwerów bota.")
+        else:
+            if not guilds:
+                lines.append("Bot nie jest na żadnym serwerze.")
+            else:
+                lines.append("Serwery, na których jest bot:")
+                lines.extend(f"  - {guild.name}: {guild.id}" for guild in guilds)
+        if self.application_id:
+            invite = discord.utils.oauth_url(
+                self.application_id,
+                permissions=INVITE_PERMISSIONS,
+                scopes=("bot", "applications.commands"),
+            )
+            lines.append(f"Link zaproszenia tego bota: {invite}")
+        return "\n".join(lines)
 
     async def on_ready(self) -> None:
         log.info("Zalogowano jako %s (ID %s)", self.user, self.user.id if self.user else "?")
