@@ -42,10 +42,10 @@ def main() -> int:
         print(f"Konfiguracja niekompletna: {error}", file=sys.stderr)
         return 1
 
+    use_utf8_output()
     setup_logging(settings.log_level, sys.stderr)
     reader = GuildReader(settings.token, settings.guild_id)
     if "--check" in sys.argv:
-        use_utf8_output()
         return asyncio.run(check(reader))
     build_server(reader, PROJECT_DIR / "backups").run(show_banner=False)
     return 0

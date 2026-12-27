@@ -26,6 +26,35 @@
 - Na serwer wchodzą też goście, rekruci i sojusznicy.
 - Weryfikacja członków opiera się na ID gubernatora.
 
+## MCP, zapis
+
+- Każda zmiana ma najpierw podgląd, a wykonuje się dopiero z `apply=true`.
+- Nie ma narzędzi do usuwania. Uprawnień z `RISKY_PERMISSIONS` nie da się nadać przez MCP.
+- Role systemowe, role botów i role na równi z `BZW Admin` lub wyżej są chronione.
+- Wiadomości nie powiadamiają nikogo. Edytować można tylko wiadomości `BZW Admin`.
+- Gdy kanał jest zamykany przed `@everyone`, `BZW Admin` zachowuje do niego dostęp.
+
+## Struktura serwera
+
+- Zaakceptowany plan: `docs/SERVER_PLAN.md`. Nazwy angielskie, jeden zestaw kanałów z treścią
+  PL i EN. Zastępuje to wcześniejsze założenie o osobnych kanałach dla języków.
+- Rola DEV należy tylko do właściciela. DEV, R5 i R4 nadaje on ręcznie, boty stoją niżej.
+- `Verified` (dawniej `Członek`) daje społeczność i poradniki, a rangi R1-R5 kanały sojuszu.
+
+## Weryfikacja
+
+- Rola `Członek` jest ogólna, bez rangi. Rangi dostaną później dostęp do dalszych kanałów.
+- Bot nadaje tylko rolę wybraną w `/weryfikacja-panel` i odmawia ról z ryzykownymi
+  uprawnieniami. Zgłoszenia zatwierdza człowiek, bot nie sprawdza ID w grze.
+- Jedno ID gubernatora może należeć do jednej osoby.
+
+## Styl
+
+- Motyw Rise of Kingdoms. Embedy w `services/theme.py`: złoty (główny), granatowy
+  (informacje), karmazynowy (wojna), stopka „Faryzeusze [BZW] • Królestwo 4254”.
+- Kategorie na serwerze: 🏛️ Ratusz (tylko do czytania), 🍺 Tawerna, Kanały głosowe
+  i 👑 Zamek (administracja). Niezweryfikowani widzą tylko kanał `weryfikacja`.
+
 ## Otwarte kwestie
 
 - Które kanały mają mieć osobne wersje językowe (przed etapem 7).
@@ -36,9 +65,9 @@
 - `core`: konfiguracja i elementy wspólne.
 - `bot`: połączenie z Discordem i Cogs. Jedyny intent to `guilds`, komendy są
   rejestrowane tylko na jednym serwerze.
-- `services`: logika wspólna dla bota i MCP (etap 4).
+- `services`: logika wspólna dla bota i MCP (etapy 4 i 5).
 - `mcp_server`: lokalne narzędzia MCP (etap 4). Bot nigdy ich nie importuje.
-- `database`: SQLite, migracje i repozytoria (etap 6).
+- `database`: SQLite, migracje i repozytoria. Na razie tylko weryfikacja.
 
 ## Ograniczenia hostingu
 

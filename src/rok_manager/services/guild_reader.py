@@ -15,6 +15,7 @@ class Snapshot:
     guild: discord.Guild
     channels: list[discord.abc.GuildChannel]
     roles: list[discord.Role]
+    bot_id: int
 
 
 class GuildReader:
@@ -42,7 +43,7 @@ class GuildReader:
         client = await self._connect()
         guild = await client.fetch_guild(self.guild_id)
         channels = await guild.fetch_channels()
-        return Snapshot(guild, list(channels), list(guild.roles))
+        return Snapshot(guild, list(channels), list(guild.roles), client.user.id)
 
     async def close(self) -> None:
         if self._client is not None:

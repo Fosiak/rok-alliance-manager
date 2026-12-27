@@ -20,7 +20,7 @@ def run_setup(sync_result=None, sync_error=None, guilds=()):
     """Wykonuje setup_hook bez łączenia z Discordem i zwraca zarejestrowane dane."""
 
     async def scenario():
-        bot = AllianceBot(SETTINGS)
+        bot = AllianceBot(SETTINGS, ":memory:")
         async with bot:
             bot.tree.sync = AsyncMock(return_value=sync_result or [], side_effect=sync_error)
 
@@ -42,7 +42,7 @@ def run_setup(sync_result=None, sync_error=None, guilds=()):
 def test_commands_are_registered_for_configured_guild_only():
     bot, names, _ = run_setup()
 
-    assert names == ["ping", "status"]
+    assert names == ["ping", "powitania", "status", "weryfikacja-panel"]
     assert bot.tree.sync.await_args.kwargs["guild"].id == GUILD_ID
 
 

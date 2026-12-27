@@ -3,20 +3,28 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
+import aiosqlite
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 from rok_manager.bot.command_tree import AllianceCommandTree
 from rok_manager.core.config import BotSettings
+from rok_manager.database.connection import open_database
 
 log = logging.getLogger(__name__)
 
-EXTENSIONS = ("rok_manager.bot.cogs.general",)
+EXTENSIONS = ("rok_manager.bot.cogs.general", "rok_manager.bot.cogs.verification")
+DATABASE_PATH = Path(__file__).resolve().parents[3] / "data" / "alliance.db"
 
 INVITE_PERMISSIONS = discord.Permissions(
-    view_channel=True, send_messages=True, embed_links=True, read_message_history=True
+    view_channel=True,
+    send_messages=True,
+    embed_links=True,
+    read_message_history=True,
+    manage_roles=True,
 )
 
 
@@ -27,7 +35,11 @@ class StartupError(RuntimeError):
 class AllianceBot(commands.Bot):
     """Bot jednego serwera, z minimalnymi intentami i bez pamięci podręcznej wiadomości."""
 
-    def __init__(self, settings: BotSettings) -> None:
+    db: aiosqlite.Connection
+
+    def __init__(
+        self, settings: BotSettings, database_path: Path | str = DATABASE_PATH
+    ) -> None:
         intents = discord.Intents.none()
         intents.guilds = True
         super().__init__(
@@ -41,11 +53,18 @@ class AllianceBot(commands.Bot):
             max_messages=None,
         )
         self.settings = settings
+        self.database_path = database_path
 
     async def setup_hook(self) -> None:
+        self.db = await open_database(self.database_path)
         for extension in EXTENSIONS:
             await self.load_extension(extension)
         await self.sync_guild_commands()
+
+    async def close(self) -> None:
+        await super().close()
+        if hasattr(self, "db"):
+            await self.db.close()
 
     async def sync_guild_commands(self) -> None:
         """Rejestruje komendy tylko na skonfigurowanym serwerze (widoczne od razu)."""

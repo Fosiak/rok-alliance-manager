@@ -22,7 +22,9 @@ RISKY_PERMISSIONS = frozenset(
 
 
 def permission_names(permissions: discord.Permissions) -> list[str]:
-    return sorted(name for name, enabled in permissions if enabled)
+    """Nazwy z API Discorda. discord.py podaje view_channel pod starą nazwą read_messages."""
+    names = (name for name, enabled in permissions if enabled)
+    return sorted("view_channel" if name == "read_messages" else name for name in names)
 
 
 def describe_role(role: discord.Role) -> dict[str, Any]:

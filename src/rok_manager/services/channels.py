@@ -19,7 +19,7 @@ class ChangeError(ValueError):
 @dataclass(frozen=True, slots=True)
 class Change:
     summary: str
-    apply: Callable[[], Awaitable[discord.abc.GuildChannel]]
+    apply: Callable[[], Awaitable[discord.abc.Snowflake]]
 
 
 def _clean_name(name: str, slug: bool = False) -> str:
