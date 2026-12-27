@@ -27,6 +27,10 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = [
+    # Ostrzeżenie z kodu discord.py, nie z naszego; na Pythonie 3.12 nieszkodliwe.
+    "ignore:'audioop' is deprecated:DeprecationWarning:discord.player",
+]
 
 [tool.ruff]
 line-length = 100
