@@ -155,7 +155,12 @@ def test_role_edit_sends_only_requested_fields(writes, tmp_path):
         ("create_role", {"name": "a", "permissions": ["speak"]}, "sam nie ma"),
         ("create_role", {"name": "rekrut"}, "już istnieje"),
         ("create_role", {"name": "a", "colour": "złoty"}, "RRGGBB"),
-        ("edit_role", {"role": "R5", "name": "a"}, "wyżej"),
+        ("edit_role", {"role": "R5", "name": "a"}, "chroniona"),
+        (
+            "set_channel_permissions",
+            {"channel_id": "12", "role": "R5", "deny": ["view_channel"]},
+            "chroniona",
+        ),
         ("edit_role", {"role": "BZW Admin", "name": "a"}, "nie można"),
         ("edit_role", {"role": "@everyone", "hoist": True}, "nie można"),
         ("edit_role", {"role": "Rekrut", "add_permissions": ["ban_members"]}, "Ryzykowne"),

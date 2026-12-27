@@ -9,13 +9,14 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from rok_manager.bot.role_safety import RANK_KEYS, is_officer, role_problem
+from rok_manager.database.settings import SettingsRepository
 from rok_manager.database.verification import (
     Request,
     VerificationError,
     VerificationRepository,
     VerificationSettings,
 )
-from rok_manager.services.structure import RISKY_PERMISSIONS, permission_names
 from rok_manager.services.theme import Style, themed_embed
 
 log = logging.getLogger(__name__)
@@ -31,25 +32,22 @@ PANEL_TEXT = (
 FAILURE = "Coś poszło nie tak, spróbuj później. / Something went wrong, please try again later."
 
 
+ACTIONS = {
+    "r1": "Zatwierdź jako R1",
+    "r2": "R2",
+    "r3": "R3",
+    "approve": "Tylko Verified",
+    "reject": "Odrzuć",
+}
+STYLES = {"approve": discord.ButtonStyle.secondary, "reject": discord.ButtonStyle.danger}
+
+
 async def reply(interaction: discord.Interaction, text: str) -> None:
     """Odpowiada prywatnie, także po wcześniejszym defer."""
     if interaction.response.is_done():
         await interaction.followup.send(text, ephemeral=True)
     else:
         await interaction.response.send_message(text, ephemeral=True)
-
-
-def role_problem(role: discord.Role, me: discord.Member) -> str | None:
-    """Zwraca powód, dla którego bot nie może bezpiecznie nadawać tej roli."""
-    if role.is_default() or role.managed:
-        return "Wybierz zwykłą rolę, nie @everyone ani rolę bota."
-    if risky := sorted(RISKY_PERMISSIONS.intersection(permission_names(role.permissions))):
-        return f"Ta rola ma ryzykowne uprawnienia: {', '.join(risky)}."
-    if not me.guild_permissions.manage_roles:
-        return "BZW Bot potrzebuje uprawnienia Zarządzanie rolami."
-    if role >= me.top_role:
-        return f"Przeciągnij rolę BZW Bot nad rolę {role.name}."
-    return None
 
 
 def request_embed(request: Request) -> discord.Embed:
@@ -139,20 +137,19 @@ class PanelView(discord.ui.View):
 
 class DecisionButton(
     discord.ui.DynamicItem[discord.ui.Button],
-    template=r"bzw:verify:(?P<action>approve|reject):(?P<id>[0-9]+)",
+    template=r"bzw:verify:(?P<action>approve|r1|r2|r3|reject):(?P<id>[0-9]+)",
 ):
     """Przycisk decyzji. Numer zgłoszenia jest w custom_id, więc przetrwa restart."""
 
     def __init__(self, action: str, request_id: int) -> None:
-        approve = action == "approve"
         super().__init__(
             discord.ui.Button(
-                label="Zatwierdź" if approve else "Odrzuć",
-                style=discord.ButtonStyle.success if approve else discord.ButtonStyle.danger,
+                label=ACTIONS[action],
+                style=STYLES.get(action, discord.ButtonStyle.success),
                 custom_id=f"bzw:verify:{action}:{request_id}",
             )
         )
-        self.approve = approve
+        self.action = action
         self.request_id = request_id
 
     @classmethod
@@ -163,20 +160,26 @@ class DecisionButton(
 
     async def callback(self, interaction: discord.Interaction) -> None:
         cog = interaction.client.get_cog("Verification")
-        await cog.decide(interaction, self.request_id, self.approve)
+        await cog.decide(interaction, self.request_id, self.action)
 
 
 def decision_view(request_id: int) -> discord.ui.View:
     view = discord.ui.View(timeout=None)
-    view.add_item(DecisionButton("approve", request_id))
-    view.add_item(DecisionButton("reject", request_id))
+    for action in ACTIONS:
+        view.add_item(DecisionButton(action, request_id))
     return view
 
 
 class Verification(commands.Cog):
-    def __init__(self, bot: commands.Bot, repository: VerificationRepository) -> None:
+    def __init__(
+        self,
+        bot: commands.Bot,
+        repository: VerificationRepository,
+        settings: SettingsRepository,
+    ) -> None:
         self.bot = bot
         self.repository = repository
+        self.settings = settings
 
     async def cog_load(self) -> None:
         self.bot.add_view(PanelView(self))
@@ -290,10 +293,12 @@ class Verification(commands.Cog):
         )
 
     async def decide(
-        self, interaction: discord.Interaction, request_id: int, approve: bool
+        self, interaction: discord.Interaction, request_id: int, action: str
     ) -> None:
-        if not interaction.user.guild_permissions.manage_roles:
-            await reply(interaction, "Decydować mogą osoby z uprawnieniem Zarządzanie rolami.")
+        approve = action != "reject"
+        role_ids = await self.settings.load("role:")
+        if not is_officer(interaction.user, role_ids, self.bot.protection):
+            await reply(interaction, "Decydować mogą tylko R4 i R5.")
             return
         await interaction.response.defer()
         try:
@@ -301,13 +306,15 @@ class Verification(commands.Cog):
             if request is None or request.status != "pending":
                 raise VerificationError("To zgłoszenie jest już rozpatrzone lub nieaktualne.")
             # Najpierw rola, potem zapis: po błędzie Discorda zgłoszenie nadal czeka.
-            member = await self._grant(interaction.guild, request) if approve else None
+            member = await self._grant(interaction.guild, request, action) if approve else None
             await self.repository.decide(request_id, approve, interaction.user.id)
         except VerificationError as error:
             await reply(interaction, str(error))
             return
 
         verdict = "Zatwierdzone" if approve else "Odrzucone"
+        if action in RANK_KEYS:
+            verdict += f" jako {action.upper()}"
         log.info("Zgłoszenie %s: %s przez %s", request_id, verdict, interaction.user.id)
         embed = request_embed(request)
         embed.add_field(name=verdict, value=interaction.user.mention, inline=False)
@@ -316,18 +323,28 @@ class Verification(commands.Cog):
         if member:
             await self._welcome(interaction.guild, member, request.nick)
 
-    async def _grant(self, guild: discord.Guild, request: Request) -> discord.Member:
+    async def _grant(
+        self, guild: discord.Guild, request: Request, action: str
+    ) -> discord.Member:
         settings = await self.repository.load_settings()
         role = guild.get_role(settings.role_id) if settings else None
         if role is None:
             raise VerificationError("Nie ma roli weryfikacji. Użyj ponownie /weryfikacja-panel.")
         me = guild.me or await guild.fetch_member(self.bot.user.id)
-        if problem := role_problem(role, me):
-            raise VerificationError(problem)
+        roles = [role]
+        if action in RANK_KEYS:
+            role_ids = await self.settings.load("role:")
+            rank = guild.get_role(role_ids.get(action, 0))
+            if rank is None:
+                raise VerificationError("Rangi nie są gotowe. Użyj /synchronizuj-role.")
+            roles.append(rank)
+        for item in roles:
+            if problem := role_problem(item, me):
+                raise VerificationError(problem)
         await self.repository.ensure_governor_free(request.governor_id, request.user_id)
         try:
             member = await guild.fetch_member(request.user_id)
-            await member.add_roles(role, reason=f"Weryfikacja, zgłoszenie {request.id}")
+            await member.add_roles(*roles, reason=f"Weryfikacja, zgłoszenie {request.id}")
         except discord.NotFound:
             raise VerificationError("Tej osoby nie ma już na serwerze.") from None
         except discord.HTTPException as error:
@@ -367,4 +384,4 @@ class Verification(commands.Cog):
 
 
 async def setup(bot: commands.Bot) -> None:
-    await bot.add_cog(Verification(bot, VerificationRepository(bot.db)))
+    await bot.add_cog(Verification(bot, VerificationRepository(bot.db), SettingsRepository(bot.db)))

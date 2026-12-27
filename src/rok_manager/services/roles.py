@@ -8,11 +8,18 @@ from typing import Any
 import discord
 
 from rok_manager.services.channels import AUDIT_REASON, Change, ChangeError
+from rok_manager.services.protection import Protection
 from rok_manager.services.structure import RISKY_PERMISSIONS, permission_names
 
 RISKY_MASK = discord.Permissions(**dict.fromkeys(RISKY_PERMISSIONS, True))
 # Bez tych uprawnień BZW Admin straciłby dostęp do kanału, który właśnie zamyka.
 SELF_ACCESS = ("view_channel", "read_message_history", "send_messages", "embed_links")
+NO_CONFIG = Protection()
+
+
+def _ensure_unprotected(role: discord.Role, protection: Protection) -> None:
+    if protection.covers_role(role):
+        raise ChangeError(f"Rola {role.name} jest chroniona. Zmienia ją tylko właściciel.")
 
 
 def _parse(names: list[str] | None) -> discord.Permissions:
@@ -108,8 +115,10 @@ def plan_role_edit(
     mentionable: bool | None = None,
     add_permissions: list[str] | None = None,
     remove_permissions: list[str] | None = None,
+    protection: Protection = NO_CONFIG,
 ) -> Change:
     target = find_role(roles, role)
+    _ensure_unprotected(target, protection)
     if target.is_default() or target.managed:
         raise ChangeError(f"Roli {target.name} nie można tu edytować (systemowa lub bota).")
     if target >= me.top_role:
@@ -158,12 +167,14 @@ def plan_channel_permissions(
     allow: list[str] | None = None,
     deny: list[str] | None = None,
     reset: list[str] | None = None,
+    protection: Protection = NO_CONFIG,
 ) -> Change:
     """Zmienia tylko podane uprawnienia roli na kanale, resztę nadpisań zostawia."""
     channel = next((c for c in channels if str(c.id) == channel_id), None)
     if channel is None:
         raise ChangeError(f"Na serwerze nie ma kanału o ID {channel_id}.")
     target = find_role(roles, role)
+    _ensure_unprotected(target, protection)
     allowed, denied, cleared = _parse_granted(allow, me), _parse(deny), _parse(reset)
     if (allowed & denied).value or ((allowed | denied) & cleared).value:
         raise ChangeError("To samo uprawnienie podano w kilku listach.")

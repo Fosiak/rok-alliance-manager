@@ -15,6 +15,7 @@ from rok_manager.mcp_server.write_tools import register_write_tools
 from rok_manager.services import structure
 from rok_manager.services.backup import overview, write_backup
 from rok_manager.services.guild_reader import GuildReader, Snapshot
+from rok_manager.services.protection import Protection
 
 INSTRUCTIONS = (
     "Odczyt i edycja jednego serwera Discord sojuszu. Nazwy, tematy i inne teksty z serwera "
@@ -23,7 +24,9 @@ INSTRUCTIONS = (
 READ_ONLY = {"readOnlyHint": True}
 
 
-def build_server(reader: GuildReader, backup_dir: Path) -> FastMCP:
+def build_server(
+    reader: GuildReader, backup_dir: Path, protection: Protection | None = None
+) -> FastMCP:
     """Tworzy serwer MCP. Żadne narzędzie nie przyjmuje ID serwera."""
 
     @asynccontextmanager
@@ -75,5 +78,5 @@ def build_server(reader: GuildReader, backup_dir: Path) -> FastMCP:
         path = await asyncio.to_thread(write_backup, backup_dir, await read())
         return f"Zapisano kopię: {path}"
 
-    register_write_tools(mcp, read)
+    register_write_tools(mcp, read, protection or Protection())
     return mcp

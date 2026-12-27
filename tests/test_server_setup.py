@@ -11,6 +11,7 @@ from rok_manager.server_setup.planner import ALL_FLAGS
 from rok_manager.services.guild_reader import GuildReader
 
 BOT_USER = {"id": "1", "username": "BZW Admin", "discriminator": "0", "avatar": None}
+EVERYONE_START = discord.Permissions(view_channel=True, create_instant_invite=True)
 NEEDED = ALL_FLAGS | discord.Permissions(manage_channels=True, manage_roles=True)
 
 
@@ -24,7 +25,7 @@ class FakeServer:
         self.features = ["COMMUNITY"] if community else []
         managed = {"managed": True}
         self.roles = [
-            role(str(GUILD_ID), "@everyone", 0),
+            role(str(GUILD_ID), "@everyone", 0, str(EVERYONE_START.value)),
             role("5", "Członek", 1),
             {**role("3", "BZW Admin", 2, str(permissions.value)), **managed},
             {**role("4", "BZW Bot", 3), **managed},
@@ -92,13 +93,14 @@ def install(monkeypatch, server):
     async def create_role(self, guild_id, *, reason=None, **fields):
         server.writes.append("role")
         new = role(server.new_id(), fields["name"], 1, fields["permissions"])
+        new["hoist"] = fields["hoist"]
         server.roles.append(new)
         return new
 
     async def edit_role(self, guild_id, role_id, *, reason=None, **fields):
         server.writes.append("role")
         target = next(r for r in server.roles if r["id"] == str(role_id))
-        target["name"] = fields["name"]
+        target |= {key: fields[key] for key in ("name", "hoist", "permissions") if key in fields}
         return target
 
     async def create_channel(self, guild_id, channel_type, *, reason=None, **fields):
@@ -186,13 +188,24 @@ def test_apply_reuses_channels_and_second_run_is_empty(monkeypatch, tmp_path, ca
     assert server.by_name("✅・verification")["parent_id"] == 10
     assert server.by_name("prywatny pomysł")["parent_id"] is None
     assert next(r for r in server.roles if r["id"] == "5")["name"] == "Verified"
-    assert [r["permissions"] for r in server.roles if int(r["id"]) > 1000] == ["0"] * 5
+    assert [r["permissions"] for r in server.roles if int(r["id"]) > 1000] == ["0"] * 18
     assert list((tmp_path / "backups").glob("*.json"))
 
     server.writes.clear()
     assert setup(tmp_path, apply=True) == 0
     assert server.writes == []
     assert "Zmian: 0" in capsys.readouterr().out
+
+
+def test_roles_are_grouped_and_invites_blocked(monkeypatch, tmp_path):
+    server = FakeServer()
+    install(monkeypatch, server)
+    setup(tmp_path, apply=True)
+
+    roles = {r["name"]: r for r in server.roles}
+    assert roles["Verified"]["hoist"] is True
+    everyone = discord.Permissions(int(roles["@everyone"]["permissions"]))
+    assert everyone == discord.Permissions(view_channel=True)
 
 
 def test_manual_rename_does_not_create_duplicate(monkeypatch, tmp_path):
@@ -241,8 +254,12 @@ def test_access_from_each_role(monkeypatch, tmp_path):
     # R4
     assert can(server, "📢・announcements", r4, flag="send_messages")
     assert can(server, "📝・verification-requests", r4)
+    ours = [c["name"] for c in server.channels if c["name"] != "prywatny pomysł"]
+    assert all(can(server, name, r4) for name in ours)
+    assert can(server, "🗺️・war-strategy", r4, flag="send_messages")
+    assert can(server, "🧪・bot-testing", r4, flag="send_messages")
     for hidden in ("🧪・bot-testing", "📑・bot-logs", "🗺️・war-strategy"):
-        assert not can(server, hidden, r4, r1, verified)
+        assert not can(server, hidden, r1, verified)
     # Boty
     assert can(server, "📝・verification-requests", "BZW Bot", flag="send_messages")
     assert can(server, "✅・verification", "BZW Bot", flag="send_messages")

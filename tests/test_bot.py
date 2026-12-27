@@ -42,7 +42,15 @@ def run_setup(sync_result=None, sync_error=None, guilds=()):
 def test_commands_are_registered_for_configured_guild_only():
     bot, names, _ = run_setup()
 
-    assert names == ["ping", "powitania", "status", "weryfikacja-panel"]
+    assert names == [
+        "ping",
+        "powitania",
+        "ranga",
+        "role-panel",
+        "status",
+        "synchronizuj-role",
+        "weryfikacja-panel",
+    ]
     assert bot.tree.sync.await_args.kwargs["guild"].id == GUILD_ID
 
 

@@ -13,13 +13,16 @@ from rok_manager.bot.cogs.verification import (
     decision_view,
 )
 from rok_manager.database.connection import MIGRATIONS, open_database
+from rok_manager.database.settings import SettingsRepository
 from rok_manager.database.verification import (
     VerificationError,
     VerificationRepository,
     VerificationSettings,
 )
+from rok_manager.services.protection import Protection
 
 ROLE_ID, STAFF_ID, USER_ID, STAFF_USER = 10, 20, 30, 40
+OFFICER_ROLE = 14
 
 
 def fake_role(role_id=ROLE_ID, position=1, managed=False, default=False, **permissions):
@@ -31,13 +34,14 @@ def fake_role(role_id=ROLE_ID, position=1, managed=False, default=False, **permi
     return role
 
 
-def world(role=None, bot_can_manage=True, staff_can_manage=True, member_roles=()):
+def world(role=None, bot_can_manage=True, staff_role=OFFICER_ROLE, member_roles=()):
     """Serwer z rolą, kanałem administracji i osobą oczekującą na weryfikację."""
     member = MagicMock(
         id=USER_ID, mention=f"<@{USER_ID}>", add_roles=AsyncMock(), send=AsyncMock()
     )
     member.display_avatar.url = "https://cdn.example/avatar.png"
     guild = MagicMock()
+    guild.owner_id = 1
     guild.name = "Faryzeusze [BZW]"
     guild.me.guild_permissions = discord.Permissions(manage_roles=bot_can_manage)
     guild.me.top_role = fake_role(99, position=5)
@@ -52,8 +56,11 @@ def world(role=None, bot_can_manage=True, staff_can_manage=True, member_roles=()
         item.user = SimpleNamespace(
             id=user_id,
             mention=f"<@{user_id}>",
-            roles=[SimpleNamespace(id=r) for r in member_roles],
-            guild_permissions=discord.Permissions(manage_roles=staff_can_manage),
+            guild=guild,
+            roles=[
+                SimpleNamespace(id=r, permissions=discord.Permissions.none())
+                for r in (member_roles if user_id == USER_ID else [staff_role])
+            ],
         )
 
         async def finish(*args, **kwargs):
@@ -76,7 +83,10 @@ def run(scenario):
         try:
             repository = VerificationRepository(db)
             await repository.save_settings(VerificationSettings(ROLE_ID, STAFF_ID))
-            return await scenario(Verification(MagicMock(), repository), repository)
+            settings = SettingsRepository(db)
+            await settings.save({"role:r1": 11, "role:r4": OFFICER_ROLE})
+            bot = MagicMock(protection=Protection())
+            return await scenario(Verification(bot, repository, settings), repository)
         finally:
             await db.close()
 
@@ -96,7 +106,7 @@ def test_approval_grants_only_configured_role():
         await cog.submit(w.interaction(), " 12345678 ", "Gracz")
         w.channel.send.assert_awaited_once()
         decision = w.interaction(STAFF_USER)
-        await cog.decide(decision, 1, True)
+        await cog.decide(decision, 1, "approve")
 
         assert w.member.add_roles.await_args.args == (w.guild.get_role.return_value,)
         assert (await repository.get(1)).status == "approved"
@@ -111,7 +121,7 @@ def test_approved_person_gets_personal_welcome():
         await cog.submit(w.interaction(), "12345678", "Gracz_*")
         w.channel.send.reset_mock()
         await repository.save_welcome_channel(50)
-        await cog.decide(w.interaction(STAFF_USER), 1, True)
+        await cog.decide(w.interaction(STAFF_USER), 1, "approve")
 
         private = w.member.send.await_args.kwargs["embed"]
         assert r"Gracz\_\*" in private.title
@@ -133,8 +143,27 @@ def test_welcome_failure_does_not_undo_approval():
         response = SimpleNamespace(status=403, reason="Forbidden")
         w.channel.send.side_effect = discord.Forbidden(response, "Missing Access")
         w.member.send.side_effect = discord.Forbidden(response, "Cannot send")
-        await cog.decide(w.interaction(STAFF_USER), 1, True)
+        await cog.decide(w.interaction(STAFF_USER), 1, "approve")
 
+        assert (await repository.get(1)).status == "approved"
+
+    run(scenario)
+
+
+def test_approval_can_grant_rank():
+    async def scenario(cog, repository):
+        w = world()
+        verified, rank = fake_role(), fake_role(11, position=2)
+        w.guild.get_role.side_effect = {ROLE_ID: verified, 11: rank}.get
+        await cog.submit(w.interaction(), "12345678", "Gracz")
+        # R2 nie jest zapisane, więc nic nie zostaje nadane.
+        click = w.interaction(STAFF_USER)
+        await cog.decide(click, 1, "r2")
+        assert "synchronizuj-role" in answer(click)
+        w.member.add_roles.assert_not_awaited()
+
+        await cog.decide(w.interaction(STAFF_USER), 1, "r1")
+        assert w.member.add_roles.await_args.args == (verified, rank)
         assert (await repository.get(1)).status == "approved"
 
     run(scenario)
@@ -144,7 +173,7 @@ def test_rejection_grants_nothing_and_allows_new_request():
     async def scenario(cog, repository):
         w = world()
         await cog.submit(w.interaction(), "12345678", "Gracz")
-        await cog.decide(w.interaction(STAFF_USER), 1, False)
+        await cog.decide(w.interaction(STAFF_USER), 1, "reject")
         await cog.submit(w.interaction(), "12345678", "Gracz")
 
         w.member.add_roles.assert_not_awaited()
@@ -156,12 +185,12 @@ def test_rejection_grants_nothing_and_allows_new_request():
 
 def test_member_without_permission_cannot_decide():
     async def scenario(cog, repository):
-        w = world(staff_can_manage=False)
+        w = world(staff_role=ROLE_ID)
         await cog.submit(w.interaction(), "12345678", "Gracz")
         click = w.interaction(STAFF_USER)
-        await cog.decide(click, 1, True)
+        await cog.decide(click, 1, "approve")
 
-        assert "Zarządzanie rolami" in answer(click)
+        assert "R4 i R5" in answer(click)
         w.member.add_roles.assert_not_awaited()
         assert (await repository.get(1)).status == "pending"
 
@@ -172,9 +201,9 @@ def test_second_decision_is_refused():
     async def scenario(cog, _repository):
         w = world()
         await cog.submit(w.interaction(), "12345678", "Gracz")
-        await cog.decide(w.interaction(STAFF_USER), 1, False)
+        await cog.decide(w.interaction(STAFF_USER), 1, "reject")
         late = w.interaction(STAFF_USER)
-        await cog.decide(late, 1, True)
+        await cog.decide(late, 1, "approve")
 
         assert "już rozpatrzone" in answer(late)
         w.member.add_roles.assert_not_awaited()
@@ -196,7 +225,7 @@ def test_unsafe_role_is_not_granted(role, bot_can_manage, message):
         w = world(role=role, bot_can_manage=bot_can_manage)
         await cog.submit(w.interaction(), "12345678", "Gracz")
         click = w.interaction(STAFF_USER)
-        await cog.decide(click, 1, True)
+        await cog.decide(click, 1, "approve")
 
         assert message in answer(click)
         w.member.add_roles.assert_not_awaited()
@@ -266,10 +295,12 @@ def test_buttons_survive_restart():
     async def scenario(cog, _repository):
         assert PanelView(cog).is_persistent()
         ids = [item.custom_id for item in decision_view(7).children]
-        assert ids == ["bzw:verify:approve:7", "bzw:verify:reject:7"]
+        assert ids == [
+            f"bzw:verify:{action}:7" for action in ("r1", "r2", "r3", "approve", "reject")
+        ]
         match = DecisionButton.__discord_ui_compiled_template__.fullmatch(ids[0])
         button = await DecisionButton.from_custom_id(None, None, match)
-        assert (button.approve, button.request_id) == (True, 7)
+        assert (button.action, button.request_id) == ("r1", 7)
 
     run(scenario)
 

@@ -14,8 +14,10 @@ from rok_manager.server_setup.layout import (
     BOT_ROLES,
     CATEGORIES,
     EVERYONE,
+    EVERYONE_WITHOUT,
     PROTECTED_ROLE,
     ROLES,
+    SELF_ROLE_SPECS,
     Access,
     CategorySpec,
     ChannelSpec,
@@ -160,7 +162,8 @@ class Planner:
 
     def _plan_roles(self) -> None:
         candidates = [r for r in self.snapshot.roles if not r.managed and not r.is_default()]
-        for spec in ROLES:
+        self._plan_everyone()
+        for spec in (*ROLES, *SELF_ROLE_SPECS):
             role = _find(
                 f"role:{spec.key}",
                 (spec.name, *spec.aliases),
@@ -173,6 +176,18 @@ class Planner:
                 self._plan_role_edit(spec, role)
             elif spec.create:
                 self._step(f"+ rola {spec.name}", self._role_creator(spec))
+
+    def _plan_everyone(self) -> None:
+        everyone = self.guild.default_role
+        unwanted = [n for n in EVERYONE_WITHOUT if getattr(everyone.permissions, n)]
+        if not unwanted:
+            return
+        permissions = discord.Permissions(everyone.permissions.value)
+        permissions.update(**dict.fromkeys(unwanted, False))
+        self._step(
+            f"~ @everyone traci: {', '.join(unwanted)}",
+            lambda: everyone.edit(permissions=permissions, reason=AUDIT_REASON),
+        )
 
     def store_later(self, key: str, item: discord.abc.Snowflake) -> None:
         """Zapis ID istniejących elementów następuje dopiero przy wdrożeniu."""
@@ -194,16 +209,24 @@ class Planner:
 
     def _plan_role_edit(self, spec: RoleSpec, role: discord.Role) -> None:
         # Zmieniamy tylko rolę ze starą nazwą. Późniejsze ręczne poprawki zostają.
-        if role.name not in spec.aliases:
+        rename = role.name in spec.aliases
+        show = spec.hoist and not role.hoist
+        if not (rename or show):
             return
         if role >= self.me.top_role:
             self.plan.notes.append(f"Rola {role.name} jest nad BZW Admin, zmień ją ręcznie.")
             return
+        options = {}
+        parts = []
+        if rename:
+            options |= {"name": spec.name, "colour": discord.Colour(spec.colour)}
+            parts.append(f"nazwa → {spec.name}")
+        if show:
+            options["hoist"] = True
+            parts.append("osobna grupa na liście osób")
         self._step(
-            f"~ rola {role.name} → {spec.name}",
-            lambda: role.edit(
-                name=spec.name, colour=discord.Colour(spec.colour), reason=AUDIT_REASON
-            ),
+            f"~ rola {role.name}: {'; '.join(parts)}",
+            lambda: role.edit(reason=AUDIT_REASON, **options),
         )
 
     def _plan_channel(self, spec: CategorySpec | ChannelSpec, parent: CategorySpec | None) -> None:

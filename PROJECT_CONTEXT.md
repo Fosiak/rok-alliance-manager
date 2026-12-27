@@ -41,6 +41,10 @@
 - Rola DEV należy tylko do właściciela. DEV, R5 i R4 nadaje on ręcznie, boty stoją niżej.
 - `Verified` (dawniej `Członek`) daje społeczność i poradniki, a rangi R1-R5 kanały sojuszu.
 
+- R4 i R5 widzą wszystkie kanały, także DEVELOPMENT. To decyzja
+  właściciela z 27 grudnia 2026, zmienia wcześniejszą zasadę „DEVELOPMENT tylko dla DEV”.
+- Zwykli członkowie nie mogą na razie tworzyć zaproszeń (`EVERYONE_WITHOUT` w układzie).
+
 ## Weryfikacja
 
 - Rola `Członek` jest ogólna, bez rangi. Rangi dostaną później dostęp do dalszych kanałów.

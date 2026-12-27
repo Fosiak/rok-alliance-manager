@@ -35,6 +35,8 @@ class Settings:
     token: str = field(repr=False)
     guild_id: int
     log_level: str = "INFO"
+    dev_user_id: int | None = None
+    dev_role_id: int | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Self:
@@ -59,9 +61,17 @@ class Settings:
             problems.append(
                 f"LOG_LEVEL musi mieć jedną z wartości: {', '.join(LOG_LEVELS)}")
 
+        dev_ids: dict[str, int | None] = {}
+        for key in ("DEV_USER_ID", "DEV_ROLE_ID"):
+            raw = env.get(key, "").strip()
+            if raw and not (raw.isascii() and raw.isdigit()):
+                problems.append(f"{key} musi być liczbą albo pozostać puste")
+            else:
+                dev_ids[key.lower()] = int(raw) if raw else None
+
         if problems:
             raise ConfigError(problems)
-        return cls(token=token, guild_id=guild_id, log_level=log_level)
+        return cls(token=token, guild_id=guild_id, log_level=log_level, **dev_ids)
 
 
 class BotSettings(Settings):

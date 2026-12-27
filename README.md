@@ -41,6 +41,15 @@ robi kopię i wprowadza zmiany. Można je powtarzać: nie tworzy duplikatów, ni
 i nie cofa ręcznych zmian nazw. Przywraca natomiast uprawnienia ról opisanych w układzie.
 Zapamiętane ID są w `data/server_layout.json`.
 
+## Role i rangi
+
+1. `/synchronizuj-role` (właściciel): bot zapamiętuje role z układu. Użyj po każdej zmianie ról.
+2. `/role-panel` na kanale `select-roles`: panel jednostek, powiadomień i języków.
+3. `/ranga` (R4 i R5): zmiana rang R1-R3. Rangi R4, R5 i DEV nadaje tylko właściciel, ręcznie.
+
+`DEV_USER_ID` i `DEV_ROLE_ID` w `.env` wskazują chronione konto i rolę. Właściciel serwera
+i wszyscy administratorzy są chronieni także bez tych wartości.
+
 ## Embedy na kanałach
 
 ```powershell
@@ -58,8 +67,8 @@ je `assets/source/build_banners.py`.
    ją nad rolę `Członek`.
 2. Uruchom bota i na kanale `weryfikacja` wpisz `/weryfikacja-panel`, wybierając rolę
    `Członek` i prywatny kanał `zgłoszenia`.
-3. Nowa osoba klika przycisk oraz podaje ID gubernatora i nick. Osoby z uprawnieniem
-   Zarządzanie rolami zatwierdzają lub odrzucają zgłoszenie na kanale `zgłoszenia`.
+3. Nowa osoba klika przycisk oraz podaje ID gubernatora i nick. R4 i R5 zatwierdzają
+   zgłoszenie, od razu z rangą R1-R3 albo tylko jako `Verified`, lub je odrzucają.
 
 Po zatwierdzeniu bot wysyła spersonalizowaną wiadomość prywatną. Komenda `/powitania` ustawia
 kanał, na którym dodatkowo wita nową osobę publicznie, z jej nickiem i awatarem.

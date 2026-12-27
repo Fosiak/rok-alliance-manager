@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from rok_manager.services.self_roles import SELF_ROLES
+
 
 class Access(StrEnum):
     READ = "czyta"
@@ -67,11 +69,17 @@ ROLES = (
     RoleSpec("r3", "R3・Veteran", 0x3498DB, hoist=True),
     RoleSpec("r2", "R2・Member", 0x2ECC71, hoist=True),
     RoleSpec("r1", "R1・Recruit", 0x95A5A6, hoist=True),
-    RoleSpec("verified", "Verified", 0x27AE60, aliases=("Członek",)),
+    RoleSpec("verified", "Verified", 0x27AE60, aliases=("Członek",), hoist=True),
     RoleSpec("diplomat", "Diplomat", 0xD35400, create=False),
     RoleSpec("ally", "Alliance Ally", 0x16A085, create=False),
     RoleSpec("guest", "Guest", 0x7F8C8D, create=False),
 )
+
+# Role wybierane samodzielnie, bez uprawnień i bez osobnej grupy na liście osób.
+SELF_ROLE_SPECS = tuple(RoleSpec(role.key, role.name, 0) for role in SELF_ROLES)
+
+# Uprawnienia zabierane roli @everyone. Zapraszać może tylko właściciel i DEV.
+EVERYONE_WITHOUT = ("create_instant_invite", "mention_everyone")
 
 RANKS = ("r1", "r2", "r3")
 OFFICERS = ("r4", "r5")
@@ -88,6 +96,7 @@ COMMUNITY = give(WRITE, *MEMBERS, *FRIENDS)
 ALLIANCE_READ = give(READ, *RANKS) | give(WRITE, "manager", *OFFICERS)
 ALLIANCE_WRITE = give(WRITE, *RANKS, "manager", *OFFICERS)
 ACADEMY = give(COMMENT, *MEMBERS) | give(WRITE, "guide", *OFFICERS)
+LEADERS = give(WRITE, *OFFICERS)
 EVENTS = give(READ, *MEMBERS) | give(WRITE, "manager", *OFFICERS)
 BOT_WRITES = give(WRITE, BOT)
 
@@ -197,11 +206,12 @@ CATEGORIES = (
             ChannelSpec("commander_guides", "⚔️・commander-guides", "forum", tags=COMMANDER_TAGS),
         ),
     ),
-    # Ukryta do przygotowań do KvK 1. Wtedy: ALLIANCE_WRITE tutaj, ALLIANCE_READ w requirements.
+    # Do przygotowań do KvK 1 widzą ją tylko R4 i R5.
+    # Potem: ALLIANCE_WRITE tutaj, a ALLIANCE_READ w kvk_requirements.
     CategorySpec(
         "kvk",
         "🌍 KINGDOM VS KINGDOM",
-        {},
+        LEADERS,
         (
             ChannelSpec("kvk_requirements", "🎯・kvk-requirements"),
             ChannelSpec("war_strategy", "🗺️・war-strategy"),
@@ -234,7 +244,7 @@ CATEGORIES = (
     CategorySpec(
         "leadership",
         "🔒 ALLIANCE LEADERSHIP",
-        give(WRITE, *OFFICERS),
+        LEADERS,
         (
             ChannelSpec("leadership_chat", "💬・leadership-chat"),
             ChannelSpec(
@@ -254,7 +264,7 @@ CATEGORIES = (
     CategorySpec(
         "development",
         "🛠️ DEVELOPMENT",
-        BOT_WRITES,
+        LEADERS | BOT_WRITES,
         (
             ChannelSpec("bot_testing", "🧪・bot-testing"),
             ChannelSpec("bot_logs", "📑・bot-logs"),

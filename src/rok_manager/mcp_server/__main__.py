@@ -13,6 +13,7 @@ from rok_manager.core.config import ConfigError, McpSettings, load_env_file
 from rok_manager.core.logging_setup import setup_logging, use_utf8_output
 from rok_manager.mcp_server.server import build_server
 from rok_manager.services.guild_reader import GuildReader
+from rok_manager.services.protection import Protection
 
 # Claude Desktop uruchamia serwer z innego folderu, więc ścieżki liczymy od projektu.
 PROJECT_DIR = Path(__file__).resolve().parents[3]
@@ -45,9 +46,10 @@ def main() -> int:
     use_utf8_output()
     setup_logging(settings.log_level, sys.stderr)
     reader = GuildReader(settings.token, settings.guild_id)
+    protection = Protection(settings.dev_user_id, settings.dev_role_id)
     if "--check" in sys.argv:
         return asyncio.run(check(reader))
-    build_server(reader, PROJECT_DIR / "backups").run(show_banner=False)
+    build_server(reader, PROJECT_DIR / "backups", protection).run(show_banner=False)
     return 0
 
 

@@ -13,6 +13,7 @@ from fastmcp.exceptions import ToolError
 from rok_manager.services import channels as plans
 from rok_manager.services import messages, roles
 from rok_manager.services.guild_reader import Snapshot
+from rok_manager.services.protection import Protection
 
 log = logging.getLogger(__name__)
 
@@ -25,7 +26,9 @@ MISSING_ACCESS = (
 Planner = Callable[[Snapshot], plans.Change | Awaitable[plans.Change]]
 
 
-def register_write_tools(mcp: FastMCP, read: Callable[[], Awaitable[Snapshot]]) -> None:
+def register_write_tools(
+    mcp: FastMCP, read: Callable[[], Awaitable[Snapshot]], protection: Protection
+) -> None:
     async def run(planner: Planner, apply: bool) -> str:
         snapshot = await read()
         try:
@@ -122,6 +125,7 @@ def register_write_tools(mcp: FastMCP, read: Callable[[], Awaitable[Snapshot]]) 
                 mentionable,
                 add_permissions,
                 remove_permissions,
+                protection,
             )
 
         return await run(plan, apply)
@@ -143,7 +147,7 @@ def register_write_tools(mcp: FastMCP, read: Callable[[], Awaitable[Snapshot]]) 
         async def plan(s: Snapshot) -> plans.Change:
             me = await s.guild.fetch_member(s.bot_id)
             return roles.plan_channel_permissions(
-                s.channels, s.roles, me, channel_id, role, allow, deny, reset
+                s.channels, s.roles, me, channel_id, role, allow, deny, reset, protection
             )
 
         return await run(plan, apply)

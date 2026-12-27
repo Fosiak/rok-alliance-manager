@@ -13,10 +13,15 @@ from discord.ext import commands
 from rok_manager.bot.command_tree import AllianceCommandTree
 from rok_manager.core.config import BotSettings
 from rok_manager.database.connection import open_database
+from rok_manager.services.protection import Protection
 
 log = logging.getLogger(__name__)
 
-EXTENSIONS = ("rok_manager.bot.cogs.general", "rok_manager.bot.cogs.verification")
+EXTENSIONS = (
+    "rok_manager.bot.cogs.general",
+    "rok_manager.bot.cogs.roles",
+    "rok_manager.bot.cogs.verification",
+)
 DATABASE_PATH = Path(__file__).resolve().parents[3] / "data" / "alliance.db"
 
 INVITE_PERMISSIONS = discord.Permissions(
@@ -53,6 +58,7 @@ class AllianceBot(commands.Bot):
             max_messages=None,
         )
         self.settings = settings
+        self.protection = Protection(settings.dev_user_id, settings.dev_role_id)
         self.database_path = database_path
 
     async def setup_hook(self) -> None:
