@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from dotenv import find_dotenv, load_dotenv
+
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
 
@@ -14,6 +16,13 @@ class ConfigError(ValueError):
     def __init__(self, problems: list[str]) -> None:
         self.problems = problems
         super().__init__("; ".join(problems))
+
+
+def load_env_file() -> bool:
+    """Wczytuje .env z bieżącego folderu lub wyżej. Zwraca True, gdy plik znaleziono."""
+    path = find_dotenv(usecwd=True)
+    load_dotenv(path)
+    return bool(path)
 
 
 @dataclass(frozen=True, slots=True)

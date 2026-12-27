@@ -2,8 +2,8 @@
 
 Każdy etap kończy się sprawdzeniem przez właściciela projektu.
 
-- [ ] 1. Środowisko: Python, venv, Git, repozytorium, dokumentacja
-- [ ] 2. Developer Portal: dwie aplikacje i serwer testowy
+- [x] 1. Środowisko: Python, venv, Git, repozytorium, dokumentacja
+- [x] 2. Developer Portal: dwie aplikacje i serwer testowy
 - [ ] 3. Podstawowy bot: `/ping`, `/status`, logi, pomiar pamięci
 - [ ] 4. MCP, odczyt: struktura, uprawnienia, kopia do pliku
 - [ ] 5. MCP, zapis: kategorie, kanały, role, wiadomości, embedy
