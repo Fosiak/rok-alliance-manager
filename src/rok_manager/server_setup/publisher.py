@@ -8,10 +8,12 @@ from pathlib import Path
 import discord
 
 from rok_manager.server_setup.content import POSTS, Post
+from rok_manager.server_setup.guides import CHECKED, GUIDES
 from rok_manager.server_setup.layout import CATEGORIES
 from rok_manager.server_setup.planner import IdStore, Plan, SetupError, Step
 from rok_manager.services.theme import COLOURS, themed_embed
 
+ALL_POSTS = POSTS + GUIDES
 NO_MENTIONS = discord.AllowedMentions.none()
 
 
@@ -21,6 +23,11 @@ def build_embeds(post: Post, links: dict[str, str]) -> list[discord.Embed]:
     polish = themed_embed(f"🇵🇱 {post.title_pl}", post.text_pl.format_map(links), post.style)
     polish.remove_footer()
     english = themed_embed(f"🇬🇧 {post.title_en}", post.text_en.format_map(links), post.style)
+    if post.sources:
+        english.add_field(
+            name=f"📚 Źródła / Sources • {CHECKED}",
+            value="\n".join(f"[{name}]({url})" for name, url in post.sources),
+        )
     return [banner, polish, english]
 
 
@@ -38,7 +45,7 @@ def plan_posts(channels: list, store: IdStore, banners: Path) -> Plan:
         key: channel.mention if channel else f"**{names[key]}**" for key, channel in found.items()
     }
 
-    for post in POSTS:
+    for post in ALL_POSTS:
         channel = found[post.channel]
         if channel is None:
             plan.notes.append(f"{names[post.channel]}: brak kanału, uruchom najpierw server_setup.")
@@ -48,8 +55,8 @@ def plan_posts(channels: list, store: IdStore, banners: Path) -> Plan:
             raise SetupError(f"Brak pliku {path}.")
         embeds = build_embeds(post, links)
         fingerprint = _fingerprint(embeds, path.read_bytes())
-        message_id = store.get(f"message:{post.channel}")
-        if message_id and store.get(f"hash:{post.channel}") == fingerprint:
+        message_id = store.get(f"message:{post.id}")
+        if message_id and store.get(f"hash:{post.id}") == fingerprint:
             continue
         sign = "~" if message_id else "+"
         plan.steps.append(
@@ -72,12 +79,16 @@ def _publisher(post, channel, embeds, path, message_id, fingerprint, store):
             await message.edit(embeds=embeds, attachments=[file], allowed_mentions=NO_MENTIONS)
         elif isinstance(channel, discord.ForumChannel):
             created = await channel.create_thread(
-                name=post.title_pl, embeds=embeds, file=file, allowed_mentions=NO_MENTIONS
+                name=post.title_pl,
+                embeds=embeds,
+                file=file,
+                applied_tags=[tag for tag in channel.available_tags if tag.name in post.tags],
+                allowed_mentions=NO_MENTIONS,
             )
-            store.set(f"message:{post.channel}", created.thread.id)
+            store.set(f"message:{post.id}", created.thread.id)
         else:
             message = await channel.send(embeds=embeds, file=file, allowed_mentions=NO_MENTIONS)
-            store.set(f"message:{post.channel}", message.id)
-        store.set(f"hash:{post.channel}", fingerprint)
+            store.set(f"message:{post.id}", message.id)
+        store.set(f"hash:{post.id}", fingerprint)
 
     return apply

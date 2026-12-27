@@ -5,10 +5,10 @@ import discord
 import pytest
 
 from rok_manager.server_setup.__main__ import BANNERS
-from rok_manager.server_setup.content import POSTS
+from rok_manager.server_setup.guides import GUIDES
 from rok_manager.server_setup.layout import CATEGORIES
 from rok_manager.server_setup.planner import IdStore
-from rok_manager.server_setup.publisher import build_embeds, plan_posts
+from rok_manager.server_setup.publisher import ALL_POSTS, build_embeds, plan_posts
 
 KEYS = [ch.key for category in CATEGORIES for ch in category.channels]
 LINKS = {key: f"<#{number}>" for number, key in enumerate(KEYS)}
@@ -25,6 +25,7 @@ def world(tmp_path):
         channel = MagicMock(spec=discord.ForumChannel if forum else discord.TextChannel)
         channel.id, channel.name, channel.mention = number, key, f"<#{number}>"
         channel.guild = MagicMock(fetch_channel=AsyncMock())
+        channel.available_tags = [discord.ForumTag(name="Early Game")]
         channel.send = AsyncMock(return_value=MagicMock(id=number + 100))
         channel.create_thread = AsyncMock(
             return_value=MagicMock(thread=MagicMock(id=number + 100))
@@ -45,7 +46,7 @@ def publish(store, channels):
     return plan
 
 
-@pytest.mark.parametrize("post", POSTS, ids=lambda post: post.channel)
+@pytest.mark.parametrize("post", ALL_POSTS, ids=lambda post: post.id)
 def test_post_fits_discord_limits(post):
     embeds = build_embeds(post, LINKS)
 
@@ -55,12 +56,26 @@ def test_post_fits_discord_limits(post):
     assert "{" not in (embeds[1].description + embeds[2].description)
 
 
-def test_each_channel_has_one_post():
-    assert len({post.channel for post in POSTS}) == len(POSTS)
+def test_posts_have_unique_ids():
+    assert len({post.id for post in ALL_POSTS}) == len(ALL_POSTS)
+
+
+def test_guides_have_sources_and_existing_tags(world):
+    specs = {ch.key: ch for category in CATEGORIES for ch in category.channels}
+    for guide in GUIDES:
+        assert guide.sources
+        assert 1 <= len(guide.tags) <= 5
+        assert set(guide.tags) <= set(specs[guide.channel].tags)
+
+    store, channels = world
+    publish(store, channels)
+    forum = next(c for c in channels if c.name == "game_guides")
+    sent = [call.kwargs["applied_tags"] for call in forum.create_thread.await_args_list]
+    assert ["Early Game"] in [[tag.name for tag in tags] for tags in sent]
 
 
 def test_second_run_publishes_nothing(world):
-    assert len(publish(*world).steps) == len(POSTS)
+    assert len(publish(*world).steps) == len(ALL_POSTS)
     assert publish(*world).steps == []
 
 

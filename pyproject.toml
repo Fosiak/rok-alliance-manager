@@ -42,4 +42,5 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "S"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S105", "S106"]
+"src/rok_manager/server_setup/guides.py" = ["E501"]
 "assets/source/*" = ["E501"]

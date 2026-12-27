@@ -18,6 +18,13 @@ class Post:
     title_en: str
     text_en: str
     style: Style = Style.GOLD
+    key: str = ""  # wymagany, gdy na kanale jest więcej niż jeden wpis
+    tags: tuple[str, ...] = ()
+    sources: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def id(self) -> str:
+        return self.key or self.channel
 
 
 POSTS = (

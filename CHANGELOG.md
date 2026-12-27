@@ -14,6 +14,7 @@
 - Weryfikacja: panel, formularz, decyzja administracji i rola `Członek`. Zgłoszenia w SQLite.
 - Polecenie `python -m rok_manager.server_setup`: układ serwera z podglądem i kopią.
 - Dwujęzyczne embedy z banerami na kanałach oraz spersonalizowane powitania od bota.
+- Pięć pierwszych poradników PL/EN ze źródłami i tagami (`guides.py`).
 - Panel wyboru ról, komenda `/ranga` i ranga przy zatwierdzaniu zgłoszeń przez R4 i R5.
 - Ochrona DEV i administratorów w bocie oraz narzędziach MCP.
 - Naprawione polecenie `python -m rok_manager`, które uruchamiało serwer MCP.
