@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
+from typing import ClassVar, Self
 
 from dotenv import find_dotenv, load_dotenv
 
@@ -18,29 +20,30 @@ class ConfigError(ValueError):
         super().__init__("; ".join(problems))
 
 
-def load_env_file() -> bool:
-    """Wczytuje .env z bieżącego folderu lub wyżej. Zwraca True, gdy plik znaleziono."""
-    path = find_dotenv(usecwd=True)
-    load_dotenv(path)
-    return bool(path)
+def load_env_file(path: Path | None = None) -> bool:
+    """Wczytuje wskazany plik albo .env z bieżącego folderu lub wyżej. True, gdy go znaleziono."""
+    found = str(path) if path else find_dotenv(usecwd=True)
+    return load_dotenv(found) if found else False
 
 
 @dataclass(frozen=True, slots=True)
-class BotSettings:
-    """Ustawienia bota. Token jest pominięty w repr, aby nie trafił do logów."""
+class Settings:
+    """Wspólne ustawienia. Token jest pominięty w repr, aby nie trafił do logów."""
+
+    TOKEN_KEY: ClassVar[str]
 
     token: str = field(repr=False)
     guild_id: int
     log_level: str = "INFO"
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str]) -> BotSettings:
+    def from_env(cls, env: Mapping[str, str]) -> Self:
         """Tworzy ustawienia albo zgłasza wszystkie znalezione problemy naraz."""
         problems: list[str] = []
 
-        token = env.get("DISCORD_BOT_TOKEN", "").strip()
+        token = env.get(cls.TOKEN_KEY, "").strip()
         if not token:
-            problems.append("Brak DISCORD_BOT_TOKEN")
+            problems.append(f"Brak {cls.TOKEN_KEY}")
 
         raw_guild_id = env.get("DISCORD_GUILD_ID", "").strip()
         guild_id = 0
@@ -53,8 +56,23 @@ class BotSettings:
 
         log_level = env.get("LOG_LEVEL", "").strip().upper() or "INFO"
         if log_level not in LOG_LEVELS:
-            problems.append(f"LOG_LEVEL musi mieć jedną z wartości: {', '.join(LOG_LEVELS)}")
+            problems.append(
+                f"LOG_LEVEL musi mieć jedną z wartości: {', '.join(LOG_LEVELS)}")
 
         if problems:
             raise ConfigError(problems)
         return cls(token=token, guild_id=guild_id, log_level=log_level)
+
+
+class BotSettings(Settings):
+    """Ustawienia bota."""
+
+    __slots__ = ()
+    TOKEN_KEY = "DISCORD_BOT_TOKEN"  # noqa: S105
+
+
+class McpSettings(Settings):
+    """Ustawienia lokalnego serwera MCP (aplikacja BZW Admin)."""
+
+    __slots__ = ()
+    TOKEN_KEY = "DISCORD_MCP_TOKEN"  # noqa: S105
