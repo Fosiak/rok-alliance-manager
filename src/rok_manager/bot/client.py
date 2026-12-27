@@ -1,0 +1,94 @@
+"""Klasa bota: połączenie, ładowanie modułów i rejestracja komend."""
+
+from __future__ import annotations
+
+import logging
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from rok_manager.bot.command_tree import AllianceCommandTree
+from rok_manager.core.config import BotSettings
+
+log = logging.getLogger(__name__)
+
+EXTENSIONS = ("rok_manager.bot.cogs.general",)
+
+INVITE_PERMISSIONS = discord.Permissions(
+    view_channel=True, send_messages=True, embed_links=True, read_message_history=True
+)
+
+
+class StartupError(RuntimeError):
+    """Błąd startu z komunikatem zrozumiałym dla administratora."""
+
+
+class AllianceBot(commands.Bot):
+    """Bot jednego serwera, z minimalnymi intentami i bez pamięci podręcznej wiadomości."""
+
+    def __init__(self, settings: BotSettings) -> None:
+        intents = discord.Intents.none()
+        intents.guilds = True
+        super().__init__(
+            command_prefix=commands.when_mentioned,  # tylko slash commands
+            help_command=None,
+            tree_cls=AllianceCommandTree,
+            intents=intents,
+            allowed_mentions=discord.AllowedMentions.none(),
+            member_cache_flags=discord.MemberCacheFlags.none(),
+            chunk_guilds_at_startup=False,
+            max_messages=None,
+        )
+        self.settings = settings
+
+    async def setup_hook(self) -> None:
+        for extension in EXTENSIONS:
+            await self.load_extension(extension)
+        await self.sync_guild_commands()
+
+    async def sync_guild_commands(self) -> None:
+        """Rejestruje komendy tylko na skonfigurowanym serwerze (widoczne od razu)."""
+        guild = discord.Object(id=self.settings.guild_id)
+        self.tree.copy_global_to(guild=guild)
+        try:
+            synced = await self.tree.sync(guild=guild)
+        except (discord.Forbidden, discord.NotFound) as error:
+            raise StartupError(await self.describe_sync_failure(error)) from error
+        log.info("Zarejestrowane komendy: %s", ", ".join(f"/{c.name}" for c in synced))
+
+    async def describe_sync_failure(self, error: discord.HTTPException) -> str:
+        """Opisuje, na jakich serwerach jest bot i jak go zaprosić na właściwy."""
+        guild_id = self.settings.guild_id
+        lines = [
+            f"Nie można zarejestrować komend (błąd Discorda {error.status}, kod {error.code}).",
+            f"Zalogowany bot: {self.user}. DISCORD_GUILD_ID w .env: {guild_id}.",
+        ]
+        try:
+            guilds = [guild async for guild in self.fetch_guilds(limit=10)]
+        except discord.HTTPException:
+            lines.append("Nie udało się pobrać listy serwerów bota.")
+        else:
+            if not guilds:
+                lines.append("Bot nie jest na żadnym serwerze.")
+            else:
+                lines.append("Serwery, na których jest bot:")
+                lines.extend(f"  - {guild.name}: {guild.id}" for guild in guilds)
+        if self.application_id:
+            invite = discord.utils.oauth_url(
+                self.application_id,
+                permissions=INVITE_PERMISSIONS,
+                scopes=("bot", "applications.commands"),
+            )
+            lines.append(f"Link zaproszenia tego bota: {invite}")
+        return "\n".join(lines)
+
+    async def on_ready(self) -> None:
+        log.info("Zalogowano jako %s (ID %s)", self.user, self.user.id if self.user else "?")
+        if self.get_guild(self.settings.guild_id) is None:
+            log.warning("Bota nie ma na serwerze o ID z DISCORD_GUILD_ID.")
+
+    async def on_app_command_completion(
+        self, interaction: discord.Interaction, command: app_commands.Command
+    ) -> None:
+        log.info("/%s wykonane przez użytkownika %s", command.qualified_name, interaction.user.id)

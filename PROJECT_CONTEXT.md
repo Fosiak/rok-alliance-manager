@@ -11,7 +11,7 @@
 - Rozwój lokalny, produkcja później na darmowym planie Bot-Hosting.net.
 - Kod nie zależy od dostawcy hostingu.
 - Bot nie zależy od MCP, Claude ani usług AI. MCP to opcjonalne narzędzie lokalne.
-- Bot i MCP to dwie aplikacje Discord z osobnymi tokenami.
+- Dwie aplikacje Discord z osobnymi tokenami: `BZW Bot` (bot) i `BZW Admin` (MCP).
 - Baza: SQLite przez aiosqlite.
 - Administracja (kanały, role, uprawnienia, poradniki, ogłoszenia, embedy, szablony,
   konfiguracja) jest możliwa bez MCP i bez edycji kodu.
@@ -34,7 +34,8 @@
 ## Architektura
 
 - `core`: konfiguracja i elementy wspólne.
-- `bot`: połączenie z Discordem i Cogs (etap 3).
+- `bot`: połączenie z Discordem i Cogs. Jedyny intent to `guilds`, komendy są
+  rejestrowane tylko na jednym serwerze.
 - `services`: logika wspólna dla bota i MCP (etap 4).
 - `mcp_server`: lokalne narzędzia MCP (etap 4). Bot nigdy ich nie importuje.
 - `database`: SQLite, migracje i repozytoria (etap 6).
