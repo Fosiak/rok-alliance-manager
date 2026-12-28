@@ -7,6 +7,9 @@ import logging
 import discord
 from discord import app_commands
 
+from rok_manager.bot.journal import journal
+from rok_manager.services.theme import Style
+
 log = logging.getLogger(__name__)
 
 
@@ -20,12 +23,20 @@ class AllianceCommandTree(app_commands.CommandTree):
         self, interaction: discord.Interaction, error: app_commands.AppCommandError
     ) -> None:
         name = interaction.command.qualified_name if interaction.command else "?"
-        if isinstance(error, app_commands.CheckFailure):
+        if isinstance(error, app_commands.CommandOnCooldown):
+            message = "Za dużo prób, odczekaj kilka minut. / Too many attempts, please wait."
+        elif isinstance(error, app_commands.CheckFailure):
             log.warning("Odmowa /%s dla użytkownika %s", name, interaction.user.id)
             message = "Nie masz uprawnień do tej komendy."
         else:
             log.error("Błąd komendy /%s", name, exc_info=error)
             message = "Coś poszło nie tak. Szczegóły są w logach bota."
+            await journal(
+                self.client,
+                "🔥 Błąd komendy",
+                {"Nazwa": f"/{name}", "Rodzaj": type(error).__name__},
+                Style.WAR,
+            )
 
         try:
             if interaction.response.is_done():

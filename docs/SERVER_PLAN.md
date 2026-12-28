@@ -129,7 +129,7 @@ Od najwyższej do najniższej. „Od razu” oznacza role tworzone przy wdrożen
 | Verified | #27AE60 | brak | dziś „Członek” | bot po zatwierdzeniu |
 | Diplomat | #D35400 | brak | z kategorią DIPLOMACY | bot po zatwierdzeniu |
 | Alliance Ally | #16A085 | brak | gdy będzie potrzebna | bot po zatwierdzeniu |
-| Guest | #7F8C8D | brak | gdy będzie potrzebna | bot po zatwierdzeniu |
+| Guest | #7F8C8D | brak | od razu | bot po zatwierdzeniu |
 | Role wybierane samodzielnie | domyślny | brak | z panelem select-roles | użytkownik |
 | @everyone | domyślny | bez wzmianek @everyone i zaproszeń | istnieje | Discord |
 
@@ -172,9 +172,8 @@ osoba z R2 i Guide Creator ma oba zestawy. DEV jako Administrator widzi wszystko
 | moderation-logs | - | - | - | - | - | - | - | - | C | C | C |
 | DEVELOPMENT | - | - | - | - | - | - | - | - | - | - | - |
 
-- `BZW Bot` pisze na: verification, select-roles, bot-commands, alliance-events,
-  verification-requests, moderation-logs i DEVELOPMENT.
-- `BZW Admin` ma dostęp do wszystkich kategorii, bo inaczej nie mógłby ich konfigurować.
+- `BZW Bot` i `BZW Admin` mają dostęp do wszystkich kategorii, bo inaczej nie mogłyby
+  publikować treści i tworzyć kanałów.
 - Uprawnienia są ustawiane na kategorii. Wyjątki dotyczą kanałów, które w tabeli mają osobny
   wiersz.
 - Wzmianki @everyone: R4 i R5 tylko na `announcements` i `alliance-orders`.
@@ -183,7 +182,7 @@ osoba z R2 i Guide Creator ma oba zestawy. DEV jako Administrator widzi wszystko
 
 | Bot | Uprawnienia |
 |---|---|
-| BZW Bot | wyświetlanie kanałów, wysyłanie wiadomości, linki, historia, zarządzanie rolami |
+| BZW Bot | wyświetlanie kanałów, wysyłanie wiadomości, linki, historia, zarządzanie rolami, zarządzanie kanałami (dla `/serwer`), a dla `/mod`: wyciszanie, wyrzucanie, banowanie, wiadomości, wątki i pseudonimy |
 | BZW Admin | wyświetlanie kanałów, wysyłanie wiadomości, linki, historia, zarządzanie kanałami, zarządzanie rolami |
 
 Żaden bot nie ma uprawnienia Administrator. Moderacja w bocie (np. wyciszanie) dostanie

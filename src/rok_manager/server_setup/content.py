@@ -170,12 +170,66 @@ POSTS = (
         "📝 Zgłoszenia nowych osób: {requests}\n"
         "📑 Logi moderacji: {moderation_logs}\n"
         "📢 Ogłoszenia dla wszystkich: {announcements}\n"
-        "⚔️ Rozkazy dla członków: {orders}",
+        "⚔️ Rozkazy dla członków: {orders}\n\n"
+        "**🛠️ Komendy dowództwa**\n"
+        "`/dodaj`: poradnik, ogłoszenie, rozkaz, kalendarz, kod, wydarzenie. Wpis trafia na kanał "
+        "PL i EN, z tłumaczeniem na życzenie\n"
+        "`/dodaj uzupelnienie`: nowa część istniejącego poradnika\n"
+        "`/poradniki`: własne rodzaje i tagi poradników\n"
+        "`/napisz`: wiadomość jako bot\n"
+        "`/serwer`: nowa kategoria, nowy kanał, edycja kanału\n"
+        "`/ranga`: rangi R1-R3 i odebranie dostępu\n"
+        "`/mod`: ostrzeżenia, wyciszenia, bany, czyszczenie i blokada kanału, dane gracza\n"
+        "`/pomoc`: pełna lista komend\n"
+        "Przed publikacją zawsze zobaczysz podgląd.",
         "👑 War council",
         "The council chamber of **R4** and **R5**. Alliance plans, diplomacy and war.\n\n"
         "📝 New member requests: {requests}\n"
-        "⚔️ Orders for members: {orders}",
+        "⚔️ Orders for members: {orders}\n\n"
+        "**🛠️ Leader commands**\n"
+        "`/dodaj` (add): guide, announcement, order, calendar, gift code, event. Posts go to the "
+        "PL and EN channels, translated on request\n"
+        "`/dodaj uzupelnienie` (supplement): a new part of an existing guide\n"
+        "`/poradniki` (guides): your own guide types and tags\n"
+        "`/napisz` (write): a message sent as the bot\n"
+        "`/serwer` (server): new category, new channel, edit a channel\n"
+        "`/ranga` (rank): ranks R1-R3 and removing access\n"
+        "`/mod`: warnings, timeouts, bans, channel clean-up and lock, player info\n"
+        "`/pomoc` (help): all commands\n"
+        "You always see a preview before publishing.",
         Style.WAR,
+    ),
+    Post(
+        "bot_logs",
+        "leadership",
+        "📑 Dziennik bota",
+        "Tu bot zapisuje swoją pracę:\n"
+        "▫️ uruchomienie i brakujące role lub kanały\n"
+        "▫️ użyte komendy zarządu: kto i co\n"
+        "▫️ opublikowane wpisy z linkiem\n"
+        "▫️ nowe i zmienione kanały\n"
+        "▫️ błędy komend, bez poufnych szczegółów\n\n"
+        "Zmiany rang są na {moderation_logs}.",
+        "📑 Bot journal",
+        "The bot records its starts, leader commands, published posts, channel changes and "
+        "errors here.",
+        Style.INFO,
+    ),
+    Post(
+        "bot_testing",
+        "leadership",
+        "🧪 Poligon bota",
+        "Miejsce na próby, których nie widzi nikt poza DEV i botami.\n\n"
+        "**Lista kontrolna po każdej zmianie bota**\n"
+        "▫️ `/ping` i `/status`\n"
+        "▫️ `/dodaj kod`: obejrzyj podgląd i kliknij Anuluj\n"
+        "▫️ `/dodaj wydarzenie`: sprawdź formularz i podgląd\n"
+        "▫️ `/serwer kanal`: obejrzyj podgląd i kliknij Anuluj\n"
+        "▫️ sprawdź wpisy na {bot_logs}",
+        "🧪 Bot training ground",
+        "A place for tests, visible only to DEV and the bots. After every bot change, run "
+        "through the checklist above.",
+        Style.INFO,
     ),
     Post(
         "game_guides",

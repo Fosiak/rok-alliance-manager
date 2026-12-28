@@ -14,6 +14,14 @@
 - Weryfikacja: panel, formularz, decyzja administracji i rola `Członek`. Zgłoszenia w SQLite.
 - Polecenie `python -m rok_manager.server_setup`: układ serwera z podglądem i kopią.
 - Dwujęzyczne embedy z banerami na kanałach oraz spersonalizowane powitania od bota.
+- Własne rodzaje poradników i tagi: `/poradniki` oraz tworzenie wprost w `/dodaj poradnik`.
+- `/napisz`, `/dodaj uzupelnienie` i czyszczenie kanału przez `/mod wyczysc` (wiadomości osób albo wszystko).
+- Komendy `/mod` i `/pomoc`, poprawianie, usuwanie i zgłaszanie wpisów z menu wiadomości.
+- Osobne kanały PL i EN, wybór języka przy weryfikacji i tłumaczenie wpisów przez DeepL.
+- `/ranga` z opcją odebrania całego dostępu.
+- Komendy `/dodaj` i `/serwer` dla R4, R5 i DEV, z szablonami i podglądem.
+- Wydarzenia z zapisami i przypomnieniem, dziennik na `bot-logs`.
+- Rola Guest, kolory ról wybieranych i odpowiedzi w wybranym języku.
 - Pięć pierwszych poradników PL/EN ze źródłami i tagami (`guides.py`).
 - Panel wyboru ról, komenda `/ranga` i ranga przy zatwierdzaniu zgłoszeń przez R4 i R5.
 - Ochrona DEV i administratorów w bocie oraz narzędziach MCP.

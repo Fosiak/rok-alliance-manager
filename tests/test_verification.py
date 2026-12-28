@@ -39,6 +39,7 @@ def world(role=None, bot_can_manage=True, staff_role=OFFICER_ROLE, member_roles=
     member = MagicMock(
         id=USER_ID, mention=f"<@{USER_ID}>", add_roles=AsyncMock(), send=AsyncMock()
     )
+    member.roles = []
     member.display_avatar.url = "https://cdn.example/avatar.png"
     guild = MagicMock()
     guild.owner_id = 1
@@ -165,6 +166,36 @@ def test_approval_can_grant_rank():
         await cog.decide(w.interaction(STAFF_USER), 1, "r1")
         assert w.member.add_roles.await_args.args == (verified, rank)
         assert (await repository.get(1)).status == "approved"
+
+    run(scenario)
+
+
+def test_chosen_language_is_granted_with_approval():
+    async def scenario(cog, repository):
+        w = world()
+        verified, polish = fake_role(), fake_role(16)
+        w.guild.get_role.side_effect = {ROLE_ID: verified, 16: polish}.get
+        await cog.settings.save({"role:polish": 16})
+        await cog.submit(w.interaction(), "12345678", "Gracz", ["polish"])
+        await cog.decide(w.interaction(STAFF_USER), 1, "approve")
+        assert w.member.add_roles.await_args_list[0].args == (verified, polish)
+
+    run(scenario)
+
+
+def test_guest_gets_only_guest_role_without_public_welcome():
+    async def scenario(cog, repository):
+        w = world()
+        guest = fake_role(15)
+        w.guild.get_role.side_effect = {ROLE_ID: fake_role(), 15: guest}.get
+        await cog.settings.save({"role:guest": 15})
+        await cog.submit(w.interaction(), "12345678", "Gracz")
+        w.channel.send.reset_mock()
+        await repository.save_welcome_channel(50)
+        await cog.decide(w.interaction(STAFF_USER), 1, "guest")
+
+        assert w.member.add_roles.await_args.args == (guest,)
+        w.channel.send.assert_not_awaited()
 
     run(scenario)
 
@@ -296,7 +327,7 @@ def test_buttons_survive_restart():
         assert PanelView(cog).is_persistent()
         ids = [item.custom_id for item in decision_view(7).children]
         assert ids == [
-            f"bzw:verify:{action}:7" for action in ("r1", "r2", "r3", "approve", "reject")
+            f"bzw:verify:{action}:7" for action in ("r1", "r2", "r3", "approve", "guest", "reject")
         ]
         match = DecisionButton.__discord_ui_compiled_template__.fullmatch(ids[0])
         button = await DecisionButton.from_custom_id(None, None, match)

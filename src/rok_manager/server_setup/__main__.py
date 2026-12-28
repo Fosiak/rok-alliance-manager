@@ -16,7 +16,7 @@ import discord
 from rok_manager.core.config import ConfigError, McpSettings, load_env_file
 from rok_manager.core.logging_setup import setup_logging, use_utf8_output
 from rok_manager.server_setup.planner import IdStore, Planner, SetupError
-from rok_manager.server_setup.publisher import plan_posts
+from rok_manager.server_setup.publisher import find_missing, plan_posts
 from rok_manager.services.backup import write_backup
 from rok_manager.services.guild_reader import GuildReader
 
@@ -34,7 +34,8 @@ async def run(
         store = IdStore(project_dir / "data" / "server_layout.json")
         planner = None
         if content:
-            plan = plan_posts(snapshot.channels, store, BANNERS)
+            missing = await find_missing(snapshot.channels, store)
+            plan = plan_posts(snapshot.channels, store, BANNERS, missing)
         else:
             me = await snapshot.guild.fetch_member(snapshot.bot_id)
             planner = Planner(snapshot, me, store)

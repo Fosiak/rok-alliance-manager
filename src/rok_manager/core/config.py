@@ -37,6 +37,7 @@ class Settings:
     log_level: str = "INFO"
     dev_user_id: int | None = None
     dev_role_id: int | None = None
+    deepl_key: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Self:
@@ -71,7 +72,13 @@ class Settings:
 
         if problems:
             raise ConfigError(problems)
-        return cls(token=token, guild_id=guild_id, log_level=log_level, **dev_ids)
+        return cls(
+            token=token,
+            guild_id=guild_id,
+            log_level=log_level,
+            deepl_key=env.get("DEEPL_API_KEY", "").strip(),
+            **dev_ids,
+        )
 
 
 class BotSettings(Settings):

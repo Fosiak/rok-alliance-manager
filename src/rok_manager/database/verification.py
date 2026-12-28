@@ -23,6 +23,7 @@ class Request:
     governor_id: str
     nick: str
     status: str
+    languages: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,11 +79,37 @@ class VerificationRepository:
 
     async def get(self, request_id: int) -> Request | None:
         async with self._db.execute(
-            "SELECT id, user_id, governor_id, nick, status FROM verification_requests WHERE id = ?",
+            "SELECT id, user_id, governor_id, nick, status, languages "
+            "FROM verification_requests WHERE id = ?",
             (request_id,),
         ) as cursor:
             row = await cursor.fetchone()
         return Request(**dict(row)) if row else None
+
+    async def approved(self, user_id: int) -> Request | None:
+        async with self._db.execute(
+            "SELECT id, user_id, governor_id, nick, status, languages "
+            "FROM verification_requests WHERE user_id = ? AND status = 'approved'",
+            (user_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
+        return Request(**dict(row)) if row else None
+
+    async def search(self, text: str) -> list[Request]:
+        """Szuka dokładnego ID gubernatora lub fragmentu nicku."""
+        async with self._db.execute(
+            "SELECT id, user_id, governor_id, nick, status, languages "
+            "FROM verification_requests WHERE status = 'approved' "
+            "AND (governor_id = ? OR instr(lower(nick), lower(?))) ORDER BY nick LIMIT 15",
+            (text, text),
+        ) as cursor:
+            return [Request(**dict(row)) for row in await cursor.fetchall()]
+
+    async def approved_users(self) -> list[int]:
+        async with self._db.execute(
+            "SELECT DISTINCT user_id FROM verification_requests WHERE status = 'approved'"
+        ) as cursor:
+            return [row["user_id"] for row in await cursor.fetchall()]
 
     async def ensure_governor_free(self, governor_id: str, user_id: int) -> None:
         async with self._db.execute(
@@ -96,7 +123,9 @@ class VerificationRepository:
                     "This governor ID already belongs to another member."
                 )
 
-    async def create(self, user_id: int, governor_id: str, nick: str) -> Request:
+    async def create(
+        self, user_id: int, governor_id: str, nick: str, languages: str = ""
+    ) -> Request:
         async with self._lock:
             await self.ensure_governor_free(governor_id, user_id)
             try:
@@ -107,9 +136,9 @@ class VerificationRepository:
                     (user_id, PENDING_LIFETIME),
                 )
                 cursor = await self._db.execute(
-                    "INSERT INTO verification_requests (user_id, governor_id, nick) "
-                    "VALUES (?, ?, ?)",
-                    (user_id, governor_id, nick),
+                    "INSERT INTO verification_requests (user_id, governor_id, nick, languages) "
+                    "VALUES (?, ?, ?, ?)",
+                    (user_id, governor_id, nick, languages),
                 )
                 await self._db.commit()
             except sqlite3.IntegrityError:
@@ -117,7 +146,7 @@ class VerificationRepository:
                 raise VerificationError(
                     "Twoje zgłoszenie już czeka na decyzję. / Your request is already pending."
                 ) from None
-        return Request(cursor.lastrowid, user_id, governor_id, nick, "pending")
+        return Request(cursor.lastrowid, user_id, governor_id, nick, "pending", languages)
 
     async def decide(self, request_id: int, approved: bool, decided_by: int) -> Request:
         """Rozstrzyga zgłoszenie tylko raz, nawet gdy kliknie kilka osób."""

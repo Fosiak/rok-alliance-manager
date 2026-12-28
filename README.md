@@ -41,9 +41,61 @@ robi kopię i wprowadza zmiany. Można je powtarzać: nie tworzy duplikatów, ni
 i nie cofa ręcznych zmian nazw. Przywraca natomiast uprawnienia ról opisanych w układzie.
 Zapamiętane ID są w `data/server_layout.json`.
 
+## Komendy dowództwa (R4, R5, DEV)
+
+| Komenda | Co robi |
+|---|---|
+| `/dodaj poradnik` | wpis na forum z tagami i źródłem; nowy rodzaj lub tag powstanie po wpisaniu nazwy |
+| `/dodaj ogloszenie`, `rozkaz`, `kalendarz`, `kod` | embed z banerem na właściwym kanale |
+| `/poradniki rodzaj`, `usun-rodzaj` | własny rodzaj poradnika z szablonem PL i EN |
+| `/poradniki tag`, `zmien-tag`, `usun-tag`, `lista` | tagi na forach PL i EN (najwyżej 20 na forum) |
+| `/dodaj uzupelnienie` | nowa część pod istniejącym poradnikiem, w obu wersjach językowych |
+| `/napisz` | wiadomość jako bot: zwykły tekst albo z tytułem i banerem (`ozdobna`) |
+| `/dodaj wydarzenie` | zapisy z przyciskami i przypomnienie 30 minut przed startem (czas UTC) |
+| `/serwer kategoria`, `/serwer kanal` | nowa kategoria lub kanał z szablonu dostępu |
+| `/serwer edytuj` | nazwa, opis i tryb wolny kanału |
+
+### Moderacja
+
+| Komenda | Kto | Co robi |
+|---|---|---|
+| `/mod ostrzez`, `cofnij-ostrzezenie`, `historia` | R4, R5 | ostrzeżenia z powodem i numerem sprawy |
+| `/mod wycisz`, `odcisz` | R4, R5 | wyciszenie od 10 minut do 28 dni |
+| `/mod wyrzuc`, `zbanuj`, `odbanuj` | R5 | usunięcie z serwera, po potwierdzeniu |
+| `/mod wyczysc` | R4, R5 | usuwa wiadomości osób, a z `zakres: wszystko` także przypięte i wpisy botów; po potwierdzeniu; kanały z logami czyści tylko DEV |
+| `/mod zablokuj`, `odblokuj` | R4, R5 | na kanale piszą tylko R4 i R5 |
+| `/mod nick`, `info`, `znajdz` | R4, R5 | nick, dane gracza, szukanie po ID lub nicku |
+| `/pomoc` | wszyscy | lista komend dla danej osoby |
+
+Menu wiadomości (prawy przycisk → Aplikacje): **Popraw wpis** i **Usuń wpis** dla zarządu oraz
+**Zgłoś / Report** dla każdego.
+
+R4, R5, DEV, właściciel i boty są chronieni. Każda kara trafia do bazy i na `moderation-logs`.
+BZW Bot potrzebuje do tego uprawnień: Wyślij członka na przerwę, Wyrzuć członków, Banuj członków,
+Zarządzaj wiadomościami, Zarządzaj wątkami, Zarządzaj pseudonimami.
+
+Po wyczyszczeniu kanału stałe wpisy przywraca `server_setup --content --apply`, a panele
+`/role-panel` i `/weryfikacja-panel`.
+
+### Wersje PL i EN
+
+Ogłoszenia, rozkazy, wydarzenia, kalendarz, kody i oba fora mają osobne kanały `-pl` i `-en`.
+Każda komenda `/dodaj` ma trzy opcje:
+
+- `jezyk`: w jakim języku piszesz (domyślnie polski);
+- `oba`: czy dodać wpis także na kanał w drugim języku (domyślnie tak);
+- `tlumacz`: czy przetłumaczyć go automatycznie (domyślnie tak), czy wpiszesz go ręcznie.
+
+Tłumaczy DeepL API Free, do 500 000 znaków miesięcznie. Klucz wpisz w `.env` jako
+`DEEPL_API_KEY`. Tekst jest wtedy wysyłany do DeepL, więc tajne rozkazy tłumacz ręcznie.
+Bez klucza wszystko działa, tylko drugą wersję wpisujesz sam.
+
+Każda komenda pokazuje prywatny podgląd i działa dopiero po kliknięciu Zatwierdź. Bot niczego
+nie usuwa. BZW Bot potrzebuje uprawnień Zarządzanie rolami i Zarządzanie kanałami.
+
 ## Role i rangi
 
-1. `/synchronizuj-role` (właściciel): bot zapamiętuje role z układu. Użyj po każdej zmianie ról.
+1. Bot zapamiętuje role i kanały przy każdym starcie. `/synchronizuj-role` robi to od razu.
 2. `/role-panel` na kanale `select-roles`: panel jednostek, powiadomień i języków.
 3. `/ranga` (R4 i R5): zmiana rang R1-R3. Rangi R4, R5 i DEV nadaje tylko właściciel, ręcznie.
 

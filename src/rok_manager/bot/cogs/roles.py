@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
+from rok_manager.bot.access import sync_access
+from rok_manager.bot.journal import journal
+from rok_manager.bot.language import pick
 from rok_manager.bot.role_safety import RANK_KEYS, is_officer, role_problem
 from rok_manager.database.settings import SettingsRepository
-from rok_manager.server_setup.layout import ROLES
+from rok_manager.server_setup.layout import CATEGORIES, ROLES
 from rok_manager.services.self_roles import SELF_ROLE_GROUPS, SELF_ROLES, SelfRoleGroup
 from rok_manager.services.theme import Style, themed_embed
 
@@ -25,12 +29,12 @@ PANEL_TEXT = (
     "A new choice **replaces** the previous one in that menu. Clear it to remove the roles."
 )
 NOT_READY = "Role nie są jeszcze skonfigurowane. / Roles are not configured yet."
-LOG_CHANNEL = "📑・moderation-logs"
 RANK_CHOICES = [
     app_commands.Choice(name="R1・Recruit", value="r1"),
     app_commands.Choice(name="R2・Member", value="r2"),
     app_commands.Choice(name="R3・Veteran", value="r3"),
     app_commands.Choice(name="Bez rangi", value="none"),
+    app_commands.Choice(name="Odbierz cały dostęp", value="out"),
 ]
 
 
@@ -66,6 +70,7 @@ class Roles(commands.Cog):
     def __init__(self, bot: commands.Bot, settings: SettingsRepository) -> None:
         self.bot = bot
         self.settings = settings
+        self.announced = False
 
     async def cog_load(self) -> None:
         self.bot.add_view(SelfRoleView(self))
@@ -73,26 +78,56 @@ class Roles(commands.Cog):
     async def _me(self, guild: discord.Guild) -> discord.Member:
         return guild.me or await guild.fetch_member(self.bot.user.id)
 
+    @commands.Cog.listener()
+    async def on_ready(self) -> None:
+        """Po każdym starcie zapamiętuje role i kanały, więc nie trzeba robić tego ręcznie."""
+        guild = self.bot.get_guild(self.bot.settings.guild_id)
+        if guild is None:
+            return
+        _, missing = await self.sync_ids(guild)
+        if not self.announced:
+            self.announced = True
+            await journal(
+                self.bot, "🟢 Bot uruchomiony", {"Brakuje": ", ".join(missing) or "niczego"}
+            )
+
+    async def sync_ids(self, guild: discord.Guild) -> tuple[int, list[str]]:
+        """Zapisuje ID elementów o jednoznacznej nazwie. Zwraca liczbę ról i braki."""
+        wanted = {f"role:{spec.key}": spec.name for spec in ROLES}
+        wanted |= {f"role:{role.key}": role.name for role in SELF_ROLES}
+        optional = {f"role:{spec.key}" for spec in ROLES if not spec.create}
+        channels = {f"channel:{ch.key}": ch.name for c in CATEGORIES for ch in c.channels}
+        roles = [role for role in guild.roles if not role.managed]
+        found: dict[str, int] = {}
+        for names, items in ((wanted, roles), (channels, guild.channels)):
+            for key, name in names.items():
+                matches = [item for item in items if item.name == name]
+                if len(matches) == 1:
+                    found[key] = matches[0].id
+        await self.settings.save(found)
+        # Zmiana nazwy nie jest brakiem, dopóki zapisane ID nadal istnieje.
+        known = await self.settings.load("role:")
+        known_channels = await self.settings.load("channel:")
+        missing = [
+            name
+            for key, name in wanted.items()
+            if key not in optional and guild.get_role(known.get(key[5:], 0)) is None
+        ]
+        missing += [
+            name
+            for key, name in channels.items()
+            if guild.get_channel(known_channels.get(key[8:], 0)) is None
+        ]
+        return sum(key in found for key in wanted), missing
+
     @app_commands.command(
-        name="synchronizuj-role", description="Zapisuje w bocie role z układu serwera"
+        name="synchronizuj-role", description="Zapisuje w bocie role i kanały z układu serwera"
     )
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
     async def sync_roles(self, interaction: discord.Interaction) -> None:
-        names = {spec.key: spec.name for spec in ROLES} | {r.key: r.name for r in SELF_ROLES}
-        found: dict[str, int] = {}
-        for key, name in names.items():
-            matches = [role for role in interaction.guild.roles if role.name == name]
-            if len(matches) == 1 and not matches[0].managed:
-                found[f"role:{key}"] = matches[0].id
-        for channel in interaction.guild.text_channels:
-            if channel.name == LOG_CHANNEL:
-                found["log_channel_id"] = channel.id
-        await self.settings.save(found)
-        required = {spec.key: spec.name for spec in ROLES if spec.create}
-        required |= {role.key: role.name for role in SELF_ROLES}
-        missing = [name for key, name in required.items() if f"role:{key}" not in found]
-        text = f"Zapisane role: {sum(key.startswith('role:') for key in found)}."
+        count, missing = await self.sync_ids(interaction.guild)
+        text = f"Zapisane role: {count}."
         if missing:
             text += f"\nBrakuje: {', '.join(missing)}."
         await interaction.response.send_message(text, ephemeral=True)
@@ -121,6 +156,8 @@ class Roles(commands.Cog):
         self, interaction: discord.Interaction, group: SelfRoleGroup, chosen: set[str]
     ) -> None:
         """Dodaje i zdejmuje wyłącznie role z tej grupy."""
+        if group.key == "languages" and not chosen:
+            chosen = {item.key for item in group.roles}  # bez wyboru widać obie wersje
         await interaction.response.defer(ephemeral=True)
         ids = await self.settings.load("role:")
         me = await self._me(interaction.guild)
@@ -144,13 +181,29 @@ class Roles(commands.Cog):
         except discord.HTTPException as error:
             log.warning("Nie udało się zmienić ról: %s", error)
             await interaction.followup.send(
-                "Nie udało się zmienić ról. / Could not update your roles.", ephemeral=True
+                pick(
+                    interaction.user,
+                    ids,
+                    "Nie udało się zmienić ról.",
+                    "Could not update your roles.",
+                ),
+                ephemeral=True,
             )
             return
+        if group.key == "languages":
+            await sync_access(interaction.guild, me, interaction.user.id, ids)
         names = [f"{item.emoji} {item.name}" for item in group.roles if item.key in chosen]
-        await interaction.followup.send(
-            f"✅ {group.placeholder}: {', '.join(names) or 'brak / none'}", ephemeral=True
+        # Odpowiedź uwzględnia język wybrany przed chwilą.
+        chosen_ids = {ids[key] for key in chosen} if group.key == "languages" else owned
+        member = SimpleNamespace(roles=[discord.Object(i) for i in chosen_ids])
+        text = ", ".join(names)
+        reply = pick(
+            member,
+            ids,
+            f"✅ Twój wybór: {text or 'brak'}",
+            f"✅ Your choice: {text or 'none'}",
         )
+        await interaction.followup.send(reply, ephemeral=True)
 
     @app_commands.command(name="ranga", description="Nadaje rangę R1-R3 (dla R4 i R5)")
     @app_commands.describe(osoba="Komu zmienić rangę", ranga="Nowa ranga z gry")
@@ -182,7 +235,13 @@ class Roles(commands.Cog):
             return "Rangi nie są gotowe. Właściciel musi użyć /synchronizuj-role."
 
         new = roles.get(rank)
-        old = [role for role in roles.values() if role in member.roles and role != new]
+        losing = list(roles.values())
+        if rank == "out":
+            extra = [interaction.guild.get_role(ids.get(key, 0)) for key in ("verified", "guest")]
+            if any(role is None or role_problem(role, me) for role in extra):
+                return "Role Verified i Guest nie są gotowe. Użyj /synchronizuj-role."
+            losing += extra
+        old = [role for role in losing if role in member.roles and role != new]
         reason = f"Ranga zmieniona przez {interaction.user.id}"
         try:
             if new and new not in member.roles:
@@ -192,7 +251,8 @@ class Roles(commands.Cog):
         except discord.HTTPException as error:
             log.warning("Nie udało się zmienić rangi: %s", error)
             return "Discord nie pozwolił zmienić rangi. Sprawdź logi bota."
-        label = new.name if new else "bez rangi"
+        await sync_access(interaction.guild, me, member.id, ids)
+        label = new.name if new else "bez dostępu" if rank == "out" else "bez rangi"
         log.info("Ranga %s: %s przez %s", member.id, label, interaction.user.id)
         await self._report(interaction, member, label)
         return f"{member.mention}: {label}."
@@ -200,8 +260,8 @@ class Roles(commands.Cog):
     async def _report(
         self, interaction: discord.Interaction, member: discord.Member, label: str
     ) -> None:
-        saved = await self.settings.load("log_channel_id")
-        channel = interaction.guild.get_channel(saved.get("", 0))
+        saved = await self.settings.load("channel:")
+        channel = interaction.guild.get_channel(saved.get("moderation_logs", 0))
         if channel is None:
             return
         embed = themed_embed("🎖️ Zmiana rangi", style=Style.INFO)

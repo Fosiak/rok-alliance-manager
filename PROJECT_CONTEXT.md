@@ -41,9 +41,14 @@
 - Rola DEV należy tylko do właściciela. DEV, R5 i R4 nadaje on ręcznie, boty stoją niżej.
 - `Verified` (dawniej `Członek`) daje społeczność i poradniki, a rangi R1-R5 kanały sojuszu.
 
-- R4 i R5 widzą wszystkie kanały, także DEVELOPMENT. To decyzja
-  właściciela z 27 grudnia 2026, zmienia wcześniejszą zasadę „DEVELOPMENT tylko dla DEV”.
+- R4 i R5 widzą wszystkie kanały oprócz DEVELOPMENT, który jest tylko dla DEV i botów
+  (ostateczna decyzja właściciela z 27 grudnia 2026).
 - Zwykli członkowie nie mogą na razie tworzyć zaproszeń (`EVERYONE_WITHOUT` w układzie).
+
+- Siedem kanałów informacyjnych ma wersje PL i EN (decyzja właściciela z 27 grudnia 2026).
+  Discord sumuje role i nie umie wymagać rangi oraz języka naraz, dlatego bot zarządza rolami
+  technicznymi `Alliance PL` i `Alliance EN` (`bot/access.py`). Co godzinę poprawia je po
+  ręcznych zmianach ról.
 
 ## Weryfikacja
 

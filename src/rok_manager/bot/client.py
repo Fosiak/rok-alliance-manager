@@ -11,17 +11,27 @@ from discord import app_commands
 from discord.ext import commands
 
 from rok_manager.bot.command_tree import AllianceCommandTree
+from rok_manager.bot.journal import journal
 from rok_manager.core.config import BotSettings
 from rok_manager.database.connection import open_database
 from rok_manager.services.protection import Protection
+from rok_manager.services.translator import Translator
 
 log = logging.getLogger(__name__)
 
 EXTENSIONS = (
+    "rok_manager.bot.cogs.events",
     "rok_manager.bot.cogs.general",
+    "rok_manager.bot.cogs.guides",
+    "rok_manager.bot.cogs.help",
+    "rok_manager.bot.cogs.messages",
+    "rok_manager.bot.cogs.moderation",
+    "rok_manager.bot.cogs.publishing",
     "rok_manager.bot.cogs.roles",
+    "rok_manager.bot.cogs.server_admin",
     "rok_manager.bot.cogs.verification",
 )
+PUBLIC_COMMANDS = {"ping", "status", "pomoc", "Zgłoś / Report"}
 DATABASE_PATH = Path(__file__).resolve().parents[3] / "data" / "alliance.db"
 
 INVITE_PERMISSIONS = discord.Permissions(
@@ -30,6 +40,13 @@ INVITE_PERMISSIONS = discord.Permissions(
     embed_links=True,
     read_message_history=True,
     manage_roles=True,
+    manage_channels=True,
+    manage_messages=True,
+    manage_threads=True,
+    manage_nicknames=True,
+    moderate_members=True,
+    kick_members=True,
+    ban_members=True,
 )
 
 
@@ -59,6 +76,7 @@ class AllianceBot(commands.Bot):
         )
         self.settings = settings
         self.protection = Protection(settings.dev_user_id, settings.dev_role_id)
+        self.translator = Translator(settings.deepl_key)
         self.database_path = database_path
 
     async def setup_hook(self) -> None:
@@ -117,3 +135,9 @@ class AllianceBot(commands.Bot):
         self, interaction: discord.Interaction, command: app_commands.Command
     ) -> None:
         log.info("/%s wykonane przez użytkownika %s", command.qualified_name, interaction.user.id)
+        if command.qualified_name not in PUBLIC_COMMANDS:
+            await journal(
+                self,
+                "⌨️ Komenda",
+                {"Nazwa": f"/{command.qualified_name}", "Kto": interaction.user.mention},
+            )

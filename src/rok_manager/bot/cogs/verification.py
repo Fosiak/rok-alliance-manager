@@ -7,8 +7,9 @@ import re
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
+from rok_manager.bot.access import LANGUAGES, sync_access
 from rok_manager.bot.role_safety import RANK_KEYS, is_officer, role_problem
 from rok_manager.database.settings import SettingsRepository
 from rok_manager.database.verification import (
@@ -37,9 +38,14 @@ ACTIONS = {
     "r2": "R2",
     "r3": "R3",
     "approve": "Tylko Verified",
+    "guest": "Gość",
     "reject": "Odrzuć",
 }
-STYLES = {"approve": discord.ButtonStyle.secondary, "reject": discord.ButtonStyle.danger}
+STYLES = {
+    "approve": discord.ButtonStyle.secondary,
+    "guest": discord.ButtonStyle.secondary,
+    "reject": discord.ButtonStyle.danger,
+}
 
 
 async def reply(interaction: discord.Interaction, text: str) -> None:
@@ -104,6 +110,17 @@ class VerificationModal(discord.ui.Modal, title="Weryfikacja / Verification"):
         text="Nick w grze / In-game name",
         component=discord.ui.TextInput(max_length=32),
     )
+    languages = discord.ui.Label(
+        text="Język kanałów / Channel language",
+        component=discord.ui.Select(
+            min_values=1,
+            max_values=2,
+            options=[
+                discord.SelectOption(label="Polski", value="polish", emoji="🇵🇱"),
+                discord.SelectOption(label="English", value="english", emoji="🇬🇧"),
+            ],
+        ),
+    )
 
     def __init__(self, cog: Verification) -> None:
         super().__init__()
@@ -111,7 +128,10 @@ class VerificationModal(discord.ui.Modal, title="Weryfikacja / Verification"):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.cog.submit(
-            interaction, self.governor_id.component.value, self.nick.component.value
+            interaction,
+            self.governor_id.component.value,
+            self.nick.component.value,
+            self.languages.component.values,
         )
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
@@ -137,7 +157,7 @@ class PanelView(discord.ui.View):
 
 class DecisionButton(
     discord.ui.DynamicItem[discord.ui.Button],
-    template=r"bzw:verify:(?P<action>approve|r1|r2|r3|reject):(?P<id>[0-9]+)",
+    template=r"bzw:verify:(?P<action>approve|r1|r2|r3|guest|reject):(?P<id>[0-9]+)",
 ):
     """Przycisk decyzji. Numer zgłoszenia jest w custom_id, więc przetrwa restart."""
 
@@ -186,7 +206,26 @@ class Verification(commands.Cog):
         self.bot.add_dynamic_items(DecisionButton)
 
     async def cog_unload(self) -> None:
+        self.refresh_access.cancel()
         self.bot.remove_dynamic_items(DecisionButton)
+
+    @commands.Cog.listener()
+    async def on_ready(self) -> None:
+        if not self.refresh_access.is_running():
+            self.refresh_access.start()
+
+    @tasks.loop(hours=1)
+    async def refresh_access(self) -> None:
+        """Uwzględnia role zmienione ręcznie na Discordzie."""
+        guild = self.bot.get_guild(self.bot.settings.guild_id)
+        if guild is None:
+            return
+        try:
+            role_ids = await self.settings.load("role:")
+            for user_id in await self.repository.approved_users():
+                await sync_access(guild, guild.me, user_id, role_ids)
+        except Exception:
+            log.exception("Błąd odświeżania dostępu")
 
     @app_commands.command(
         name="weryfikacja-panel", description="Wstawia panel weryfikacji na tym kanale"
@@ -258,7 +297,13 @@ class Verification(commands.Cog):
         else:
             await interaction.response.send_modal(VerificationModal(self))
 
-    async def submit(self, interaction: discord.Interaction, governor_id: str, nick: str) -> None:
+    async def submit(
+        self,
+        interaction: discord.Interaction,
+        governor_id: str,
+        nick: str,
+        languages: list[str] | tuple[str, ...] = (),
+    ) -> None:
         governor_id, nick = governor_id.strip(), nick.strip()
         if not re.fullmatch(r"[0-9]{5,12}", governor_id) or not nick:
             await reply(
@@ -275,7 +320,9 @@ class Verification(commands.Cog):
             await reply(interaction, FAILURE)
             return
         try:
-            request = await self.repository.create(interaction.user.id, governor_id, nick)
+            request = await self.repository.create(
+                interaction.user.id, governor_id, nick, ",".join(languages)
+            )
         except VerificationError as error:
             await reply(interaction, str(error))
             return
@@ -315,12 +362,15 @@ class Verification(commands.Cog):
         verdict = "Zatwierdzone" if approve else "Odrzucone"
         if action in RANK_KEYS:
             verdict += f" jako {action.upper()}"
+        elif action == "guest":
+            verdict += " jako gość"
         log.info("Zgłoszenie %s: %s przez %s", request_id, verdict, interaction.user.id)
         embed = request_embed(request)
         embed.add_field(name=verdict, value=interaction.user.mention, inline=False)
         await interaction.edit_original_response(embed=embed, view=None)
         await self._notify(interaction.guild, member, request, approve)
-        if member:
+        # Gość nie dołącza do sojuszu, więc bez publicznego powitania.
+        if member and action != "guest":
             await self._welcome(interaction.guild, member, request.nick)
 
     async def _grant(
@@ -332,12 +382,16 @@ class Verification(commands.Cog):
             raise VerificationError("Nie ma roli weryfikacji. Użyj ponownie /weryfikacja-panel.")
         me = guild.me or await guild.fetch_member(self.bot.user.id)
         roles = [role]
-        if action in RANK_KEYS:
-            role_ids = await self.settings.load("role:")
-            rank = guild.get_role(role_ids.get(action, 0))
-            if rank is None:
-                raise VerificationError("Rangi nie są gotowe. Użyj /synchronizuj-role.")
-            roles.append(rank)
+        role_ids = await self.settings.load("role:")
+        if action in RANK_KEYS or action == "guest":
+            extra = guild.get_role(role_ids.get(action, 0))
+            if extra is None:
+                raise VerificationError("Ta rola nie jest gotowa. Użyj /synchronizuj-role.")
+            roles = [extra] if action == "guest" else [role, extra]
+        if action != "guest":
+            keys = [key for key in request.languages.split(",") if key in LANGUAGES]
+            chosen = [guild.get_role(role_ids.get(key, 0)) for key in keys]
+            roles += [item for item in chosen if item]
         for item in roles:
             if problem := role_problem(item, me):
                 raise VerificationError(problem)
@@ -350,6 +404,7 @@ class Verification(commands.Cog):
         except discord.HTTPException as error:
             log.warning("Nie udało się nadać roli: %s", error)
             raise VerificationError("Discord nie pozwolił nadać roli. Sprawdź logi bota.") from None
+        await sync_access(guild, me, member.id, role_ids)
         return member
 
     async def _notify(

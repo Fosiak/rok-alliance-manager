@@ -10,6 +10,7 @@ class SelfRole:
     key: str
     name: str
     emoji: str
+    colour: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,31 +25,31 @@ SELF_ROLE_GROUPS = (
         "units",
         "⚔️ Typ jednostek / Troop type",
         (
-            SelfRole("infantry", "Infantry", "🛡️"),
-            SelfRole("cavalry", "Cavalry", "🐎"),
-            SelfRole("archer", "Archer", "🏹"),
-            SelfRole("mixed", "Mixed", "⚔️"),
-            SelfRole("gatherer", "Gatherer", "🌾"),
+            SelfRole("infantry", "Infantry", "🛡️", 0x3B82F6),
+            SelfRole("cavalry", "Cavalry", "🐎", 0xEF4444),
+            SelfRole("archer", "Archer", "🏹", 0x22C55E),
+            SelfRole("mixed", "Mixed", "⚔️", 0xA855F7),
+            SelfRole("gatherer", "Gatherer", "🌾", 0xEAB308),
         ),
     ),
     SelfRoleGroup(
         "alerts",
         "🔔 Powiadomienia / Notifications",
         (
-            SelfRole("alert_events", "Alliance Events", "📅"),
-            SelfRole("alert_forts", "Barbarian Forts", "🏯"),
-            SelfRole("alert_kvk", "KvK Alerts", "🔥"),
-            SelfRole("alert_codes", "Gift Codes", "🎁"),
-            SelfRole("alert_game", "Game Events", "🏆"),
-            SelfRole("alert_guides", "Guide Updates", "📚"),
+            SelfRole("alert_events", "Alliance Events", "📅", 0xF97316),
+            SelfRole("alert_forts", "Barbarian Forts", "🏯", 0xB45309),
+            SelfRole("alert_kvk", "KvK Alerts", "🔥", 0xDC2626),
+            SelfRole("alert_codes", "Gift Codes", "🎁", 0xEC4899),
+            SelfRole("alert_game", "Game Events", "🏆", 0x14B8A6),
+            SelfRole("alert_guides", "Guide Updates", "📚", 0x6366F1),
         ),
     ),
     SelfRoleGroup(
         "languages",
         "🌍 Język / Language",
         (
-            SelfRole("polish", "Polish", "🇵🇱"),
-            SelfRole("english", "English", "🇬🇧"),
+            SelfRole("polish", "Polish", "🇵🇱", 0xF43F5E),
+            SelfRole("english", "English", "🇬🇧", 0x0EA5E9),
         ),
     ),
 )

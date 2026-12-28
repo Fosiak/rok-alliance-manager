@@ -10,7 +10,6 @@ from pathlib import Path
 import discord
 
 from rok_manager.server_setup.layout import (
-    ADMIN_BOT,
     BOT_ROLES,
     CATEGORIES,
     EVERYONE,
@@ -103,12 +102,13 @@ def build_overwrites(
         deny |= dict.fromkeys(WRITE_FLAGS, False)
     result = {roles[EVERYONE]: discord.PermissionOverwrite(**deny)}
 
-    for key, level in {**access, ADMIN_BOT: Access.WRITE}.items():
+    # Boty dostają pełny zestaw. Bez niego nie ustawią tych uprawnień na kanałach w kategorii.
+    for key, level in {**access, **dict.fromkeys(BOT_ROLES, Access.WRITE)}.items():
         if key == EVERYONE or key not in roles:
             continue
         allow = {"view_channel": True}
         if read_only and level is Access.WRITE:
-            allow |= dict.fromkeys(WRITE_FLAGS[:3], True)
+            allow |= dict.fromkeys(WRITE_FLAGS if key in BOT_ROLES else WRITE_FLAGS[:3], True)
         elif read_only and level is Access.COMMENT:
             allow["send_messages_in_threads"] = True
         result[roles[key]] = discord.PermissionOverwrite(**allow)
@@ -211,7 +211,9 @@ class Planner:
         # Zmieniamy tylko rolę ze starą nazwą. Późniejsze ręczne poprawki zostają.
         rename = role.name in spec.aliases
         show = spec.hoist and not role.hoist
-        if not (rename or show):
+        # Kolor dostaje tylko rola bez koloru, więc ręczna zmiana zostaje.
+        paint = spec.colour and not role.colour.value
+        if not (rename or show or paint):
             return
         if role >= self.me.top_role:
             self.plan.notes.append(f"Rola {role.name} jest nad BZW Admin, zmień ją ręcznie.")
@@ -221,6 +223,9 @@ class Planner:
         if rename:
             options |= {"name": spec.name, "colour": discord.Colour(spec.colour)}
             parts.append(f"nazwa → {spec.name}")
+        if paint:
+            options["colour"] = discord.Colour(spec.colour)
+            parts.append(f"kolor #{spec.colour:06X}")
         if show:
             options["hoist"] = True
             parts.append("osobna grupa na liście osób")
@@ -253,7 +258,8 @@ class Planner:
 
     def _describe(self, access: dict[str, Access]) -> str:
         """Skrót dostępu. Role, które jeszcze nie istnieją i nie powstaną, są pominięte."""
-        names = {spec.key: spec.name for spec in ROLES if spec.create or spec.key in self.roles}
+        specs = (*ROLES, *SELF_ROLE_SPECS)
+        names = {spec.key: spec.name for spec in specs if spec.create or spec.key in self.roles}
         names[EVERYONE] = "wszyscy"
         parts = []
         for level in Access:

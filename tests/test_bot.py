@@ -43,10 +43,19 @@ def test_commands_are_registered_for_configured_guild_only():
     bot, names, _ = run_setup()
 
     assert names == [
+        "Popraw wpis",
+        "Usuń wpis",
+        "Zgłoś / Report",
+        "dodaj",
+        "mod",
+        "napisz",
         "ping",
+        "pomoc",
+        "poradniki",
         "powitania",
         "ranga",
         "role-panel",
+        "serwer",
         "status",
         "synchronizuj-role",
         "weryfikacja-panel",

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import discord
 import pytest
 
+from rok_manager.bot.access import access_changes
 from rok_manager.bot.cogs.roles import Roles, SelfRoleView
 from rok_manager.database.connection import open_database
 from rok_manager.database.settings import SettingsRepository
@@ -36,6 +37,9 @@ def world(**overrides):
     guild = MagicMock(owner_id=OWNER, roles=list(roles.values()), text_channels=[])
     guild.get_role.side_effect = {role.id: role for role in roles.values()}.get
     guild.get_channel.return_value = None
+    guild.fetch_member = AsyncMock(
+        return_value=MagicMock(id=0, roles=[], add_roles=AsyncMock(), remove_roles=AsyncMock())
+    )
     guild.me.top_role = Role("bot", position=50)
     guild.me.guild_permissions = discord.Permissions(manage_roles=True)
 
@@ -175,6 +179,40 @@ def test_sync_saves_ids_and_reports_missing():
 def test_panel_survives_restart():
     async def scenario(cog, _settings):
         assert SelfRoleView(cog).is_persistent()
+
+    run(scenario)
+
+
+@pytest.mark.parametrize(
+    ("owned", "add", "remove"),
+    [
+        (("verified", "polish"), set(), set()),
+        (("verified",), {"polish", "english"}, set()),
+        (("r1", "polish"), {"alliance_pl"}, set()),
+        (("r1", "english", "alliance_pl"), {"alliance_en"}, {"alliance_pl"}),
+        (("verified", "polish", "alliance_pl"), set(), {"alliance_pl"}),
+        (("polish", "alliance_pl"), set(), {"polish", "alliance_pl"}),
+        (("guest",), set(), set()),
+        ((), set(), set()),
+    ],
+)
+def test_language_access_needs_verification_and_rank(owned, add, remove):
+    assert access_changes({IDS[key] for key in owned}, IDS) == (add, remove)
+
+
+def test_removing_access_takes_every_role():
+    async def scenario(cog, _settings):
+        w = world()
+        target = w.member(7, "verified", "r2", "polish")
+        w.guild.fetch_member.return_value = after = w.member(7, "polish", "alliance_pl")
+        text = await cog.change_rank(w.interaction(w.member(5, "r4")), target, "out")
+
+        assert "bez dostępu" in text
+        assert set(target.remove_roles.await_args.args) == {w.roles["verified"], w.roles["r2"]}
+        assert set(after.remove_roles.await_args.args) == {
+            w.roles["polish"],
+            w.roles["alliance_pl"],
+        }
 
     run(scenario)
 

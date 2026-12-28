@@ -70,13 +70,16 @@ ROLES = (
     RoleSpec("r2", "R2・Member", 0x2ECC71, hoist=True),
     RoleSpec("r1", "R1・Recruit", 0x95A5A6, hoist=True),
     RoleSpec("verified", "Verified", 0x27AE60, aliases=("Członek",), hoist=True),
+    # Role techniczne: ranga i język naraz. Nadaje je i zdejmuje bot (bot/access.py).
+    RoleSpec("alliance_pl", "Alliance PL", 0),
+    RoleSpec("alliance_en", "Alliance EN", 0),
     RoleSpec("diplomat", "Diplomat", 0xD35400, create=False),
     RoleSpec("ally", "Alliance Ally", 0x16A085, create=False),
-    RoleSpec("guest", "Guest", 0x7F8C8D, create=False),
+    RoleSpec("guest", "Guest", 0x7F8C8D, hoist=True),
 )
 
 # Role wybierane samodzielnie, bez uprawnień i bez osobnej grupy na liście osób.
-SELF_ROLE_SPECS = tuple(RoleSpec(role.key, role.name, 0) for role in SELF_ROLES)
+SELF_ROLE_SPECS = tuple(RoleSpec(role.key, role.name, role.colour) for role in SELF_ROLES)
 
 # Uprawnienia zabierane roli @everyone. Zapraszać może tylko właściciel i DEV.
 EVERYONE_WITHOUT = ("create_instant_invite", "mention_everyone")
@@ -98,7 +101,23 @@ ALLIANCE_WRITE = give(WRITE, *RANKS, "manager", *OFFICERS)
 ACADEMY = give(COMMENT, *MEMBERS) | give(WRITE, "guide", *OFFICERS)
 LEADERS = give(WRITE, *OFFICERS)
 EVENTS = give(READ, *MEMBERS) | give(WRITE, "manager", *OFFICERS)
-BOT_WRITES = give(WRITE, BOT)
+
+# Kanały w dwóch wersjach. Klucz wersji angielskiej ma końcówkę _en.
+LOCALIZED = (
+    "announcements",
+    "orders",
+    "events",
+    "calendar",
+    "gift_codes",
+    "game_guides",
+    "commander_guides",
+)
+LANGUAGE_ROLES = {"pl": ("polish", "alliance_pl"), "en": ("english", "alliance_en")}
+
+
+def language_key(key: str, language: str) -> str:
+    return f"{key}_en" if language == "en" and key in LOCALIZED else key
+
 
 GUIDE_TAGS = (
     "Early Game",
@@ -141,6 +160,34 @@ COMMANDER_TAGS = (
     "EN",
 )
 
+
+
+def in_languages(
+    key: str,
+    name: str,
+    audience: str,
+    kind: str = "text",
+    old_name: str = "",
+    tags: tuple[str, ...] = (),
+) -> tuple[ChannelSpec, ChannelSpec]:
+    """Para kanałów PL i EN. Rolę językową mają tylko osoby zweryfikowane."""
+    channels = []
+    for language, (member_role, ranked_role) in LANGUAGE_ROLES.items():
+        access = {
+            "news": give(READ, member_role, *FRIENDS, "diplomat") | give(WRITE, *OFFICERS),
+            "members": give(READ, member_role) | give(WRITE, "manager", *OFFICERS),
+            "ranked": give(READ, ranked_role) | give(WRITE, "manager", *OFFICERS),
+            "academy": give(COMMENT, member_role) | give(WRITE, "guide", *OFFICERS),
+        }[audience]
+        old = (name, *filter(None, (old_name,))) if language == "pl" else ()
+        channels.append(
+            ChannelSpec(
+                language_key(key, language), f"{name}-{language}", kind, old, access, tags
+            )
+        )
+    return tuple(channels)
+
+
 # Kategoria DIPLOMACY powstanie razem z rolą Diplomat.
 CATEGORIES = (
     CategorySpec(
@@ -154,19 +201,13 @@ CATEGORIES = (
                 "verification",
                 "✅・verification",
                 aliases=("weryfikacja",),
-                access={EVERYONE: READ} | BOT_WRITES,
             ),
-            ChannelSpec(
-                "announcements",
-                "📢・announcements",
-                aliases=("ogłoszenia",),
-                access=give(READ, *MEMBERS, *FRIENDS, "diplomat") | give(WRITE, *OFFICERS),
-            ),
+            *in_languages("announcements", "📢・announcements", "news", old_name="ogłoszenia"),
             ChannelSpec(
                 "select_roles",
                 "🎭・select-roles",
                 aliases=("wybór-ról",),
-                access=give(READ, *MEMBERS) | BOT_WRITES,
+                access=give(READ, *MEMBERS),
             ),
         ),
         aliases=("🏛️ Ratusz",),
@@ -177,12 +218,10 @@ CATEGORIES = (
         COMMUNITY,
         (
             # Bot wita tu nowe osoby po weryfikacji.
-            ChannelSpec(
-                "general", "💬・general", aliases=("ogólny",), access=COMMUNITY | BOT_WRITES
-            ),
+            ChannelSpec("general", "💬・general", aliases=("ogólny",)),
             ChannelSpec("questions", "❓・questions-and-help", aliases=("pytania-i-pomoc",)),
             ChannelSpec("screenshots", "📸・screenshots", aliases=("osiągnięcia",)),
-            ChannelSpec("bot_commands", "🤖・bot-commands", access=COMMUNITY | BOT_WRITES),
+            ChannelSpec("bot_commands", "🤖・bot-commands"),
         ),
         aliases=("🍺 Tawerna",),
     ),
@@ -191,8 +230,8 @@ CATEGORIES = (
         "🏰 ALLIANCE",
         ALLIANCE_WRITE,
         (
-            ChannelSpec("orders", "📢・alliance-orders", access=ALLIANCE_READ),
-            ChannelSpec("events", "📅・alliance-events", access=ALLIANCE_READ | BOT_WRITES),
+            *in_languages("orders", "📢・alliance-orders", "ranked"),
+            *in_languages("events", "📅・alliance-events", "ranked"),
             ChannelSpec("alliance_chat", "💬・alliance-chat"),
             ChannelSpec("support", "🤝・support-requests"),
         ),
@@ -202,8 +241,10 @@ CATEGORIES = (
         "📚 ROK ACADEMY",
         ACADEMY,
         (
-            ChannelSpec("game_guides", "📖・game-guides", "forum", tags=GUIDE_TAGS),
-            ChannelSpec("commander_guides", "⚔️・commander-guides", "forum", tags=COMMANDER_TAGS),
+            *in_languages("game_guides", "📖・game-guides", "academy", "forum", tags=GUIDE_TAGS),
+            *in_languages(
+                "commander_guides", "⚔️・commander-guides", "academy", "forum", tags=COMMANDER_TAGS
+            ),
         ),
     ),
     # Do przygotowań do KvK 1 widzą ją tylko R4 i R5.
@@ -222,8 +263,8 @@ CATEGORIES = (
         "🎁 GAME EVENTS",
         EVENTS,
         (
-            ChannelSpec("calendar", "📅・event-calendar"),
-            ChannelSpec("gift_codes", "🎁・gift-codes"),
+            *in_languages("calendar", "📅・event-calendar", "members"),
+            *in_languages("gift_codes", "🎁・gift-codes", "members"),
         ),
     ),
     CategorySpec(
@@ -251,12 +292,12 @@ CATEGORIES = (
                 "requests",
                 "📝・verification-requests",
                 aliases=("zgłoszenia",),
-                access=give(READ, "manager", *OFFICERS) | BOT_WRITES,
+                access=give(READ, "manager", *OFFICERS),
             ),
             ChannelSpec(
                 "moderation_logs",
                 "📑・moderation-logs",
-                access=give(READ, "moderator", *OFFICERS) | BOT_WRITES,
+                access=give(READ, "moderator", *OFFICERS),
             ),
         ),
         aliases=("👑 Zamek",),
@@ -264,7 +305,7 @@ CATEGORIES = (
     CategorySpec(
         "development",
         "🛠️ DEVELOPMENT",
-        LEADERS | BOT_WRITES,
+        {},  # tylko DEV i boty
         (
             ChannelSpec("bot_testing", "🧪・bot-testing"),
             ChannelSpec("bot_logs", "📑・bot-logs"),

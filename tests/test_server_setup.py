@@ -93,14 +93,15 @@ def install(monkeypatch, server):
     async def create_role(self, guild_id, *, reason=None, **fields):
         server.writes.append("role")
         new = role(server.new_id(), fields["name"], 1, fields["permissions"])
-        new["hoist"] = fields["hoist"]
+        new |= {"hoist": fields["hoist"], "colors": fields["colors"]}
         server.roles.append(new)
         return new
 
     async def edit_role(self, guild_id, role_id, *, reason=None, **fields):
         server.writes.append("role")
         target = next(r for r in server.roles if r["id"] == str(role_id))
-        target |= {key: fields[key] for key in ("name", "hoist", "permissions") if key in fields}
+        kept = ("name", "hoist", "permissions", "colors")
+        target |= {key: fields[key] for key in kept if key in fields}
         return target
 
     async def create_channel(self, guild_id, channel_type, *, reason=None, **fields):
@@ -188,7 +189,7 @@ def test_apply_reuses_channels_and_second_run_is_empty(monkeypatch, tmp_path, ca
     assert server.by_name("✅・verification")["parent_id"] == 10
     assert server.by_name("prywatny pomysł")["parent_id"] is None
     assert next(r for r in server.roles if r["id"] == "5")["name"] == "Verified"
-    assert [r["permissions"] for r in server.roles if int(r["id"]) > 1000] == ["0"] * 18
+    assert [r["permissions"] for r in server.roles if int(r["id"]) > 1000] == ["0"] * 21
     assert list((tmp_path / "backups").glob("*.json"))
 
     server.writes.clear()
@@ -206,6 +207,28 @@ def test_roles_are_grouped_and_invites_blocked(monkeypatch, tmp_path):
     assert roles["Verified"]["hoist"] is True
     everyone = discord.Permissions(int(roles["@everyone"]["permissions"]))
     assert everyone == discord.Permissions(view_channel=True)
+
+
+def test_old_channel_becomes_polish_version(monkeypatch, tmp_path):
+    server = FakeServer()
+    server.channels.append(channel("77", "📢・announcements", 0, "10"))
+    install(monkeypatch, server)
+    setup(tmp_path, apply=True)
+    assert server.by_name("📢・announcements-pl")["id"] == "77"
+    assert server.by_name("📢・announcements-en")["id"] != "77"
+
+
+def test_self_roles_get_colour_only_once(monkeypatch, tmp_path):
+    server = FakeServer()
+    server.roles.append(role("6", "Cavalry", 1))
+    install(monkeypatch, server)
+    setup(tmp_path, apply=True)
+    cavalry = next(r for r in server.roles if r["name"] == "Cavalry")
+    assert cavalry["colors"]["primary_color"] == 0xEF4444
+
+    cavalry["colors"] = {"primary_color": 0x123456}
+    setup(tmp_path, apply=True)
+    assert cavalry["colors"]["primary_color"] == 0x123456
 
 
 def test_manual_rename_does_not_create_duplicate(monkeypatch, tmp_path):
@@ -227,7 +250,7 @@ def test_forums_wait_for_community(monkeypatch, tmp_path, capsys):
 
     server.features.append("COMMUNITY")
     setup(tmp_path, apply=True)
-    assert len(server.by_name("⚔️・commander-guides")["available_tags"]) == 19
+    assert len(server.by_name("⚔️・commander-guides-en")["available_tags"]) == 19
 
 
 def test_access_from_each_role(monkeypatch, tmp_path):
@@ -239,32 +262,50 @@ def test_access_from_each_role(monkeypatch, tmp_path):
     # Osoba bez roli
     visible = {c["name"] for c in server.channels if can(server, c["name"])}
     assert {"👋・welcome", "📜・rules", "✅・verification"} <= visible
-    assert not {"📢・announcements", "💬・general", "📝・verification-requests"} & visible
+    assert not {"📢・announcements-pl", "💬・general", "📝・verification-requests"} & visible
     assert not can(server, "📜・rules", flag="send_messages")
     # Verified bez rangi
     assert can(server, "💬・general", verified, flag="send_messages")
     assert not can(server, "💬・alliance-chat", verified)
-    assert not can(server, "📖・game-guides", verified, flag="send_messages")
-    assert can(server, "📖・game-guides", verified, flag="send_messages_in_threads")
+    # Wersje językowe
+    polish, english = "Polish", "English"
+    assert not can(server, "📖・game-guides-pl", polish, flag="send_messages")
+    assert can(server, "📖・game-guides-pl", polish, flag="send_messages_in_threads")
+    for name in ("📖・game-guides", "📢・announcements", "🎁・gift-codes"):
+        assert can(server, f"{name}-pl", verified, polish)
+        assert not can(server, f"{name}-en", verified, polish)
+        assert can(server, f"{name}-en", verified, english)
+        assert not can(server, f"{name}-pl", verified, english)
+    # Język bez rangi nie otwiera rozkazów
+    assert not can(server, "📢・alliance-orders-pl", verified, polish)
+    assert not can(server, "📅・alliance-events-en", verified, english)
     # R1
     assert can(server, "💬・alliance-chat", r1, flag="send_messages")
-    assert can(server, "📢・alliance-orders", r1)
-    assert not can(server, "📢・alliance-orders", r1, flag="send_messages")
+    assert can(server, "📢・alliance-orders-pl", r1, "Alliance PL")
+    assert not can(server, "📢・alliance-orders-en", r1, "Alliance PL")
+    assert not can(server, "📢・alliance-orders-pl", r1, "Alliance PL", flag="send_messages")
     assert not can(server, "💬・leadership-chat", r1)
     # R4
-    assert can(server, "📢・announcements", r4, flag="send_messages")
+    assert can(server, "📢・announcements-en", r4, flag="send_messages")
     assert can(server, "📝・verification-requests", r4)
     ours = [c["name"] for c in server.channels if c["name"] != "prywatny pomysł"]
-    assert all(can(server, name, r4) for name in ours)
+    development = {"🛠️ DEVELOPMENT", "🧪・bot-testing", "📑・bot-logs"}
+    assert all(can(server, name, r4) is (name not in development) for name in ours)
+    assert not any(can(server, name, "R5・Leader") for name in development)
     assert can(server, "🗺️・war-strategy", r4, flag="send_messages")
-    assert can(server, "🧪・bot-testing", r4, flag="send_messages")
+    # Gość
+    assert can(server, "💬・general", "Guest", flag="send_messages")
+    assert not can(server, "💬・alliance-chat", "Guest")
+    assert not can(server, "📖・game-guides-pl", "Guest")
     for hidden in ("🧪・bot-testing", "📑・bot-logs", "🗺️・war-strategy"):
         assert not can(server, hidden, r1, verified)
     # Boty
     assert can(server, "📝・verification-requests", "BZW Bot", flag="send_messages")
     assert can(server, "✅・verification", "BZW Bot", flag="send_messages")
     names = {c["name"] for c in server.channels} - {"prywatny pomysł"}
-    assert all(can(server, name, "BZW Admin") for name in names)
+    for bot in ("BZW Admin", "BZW Bot"):
+        assert all(can(server, name, bot) for name in names)
+        assert can(server, "📢・announcements-pl", bot, flag="create_private_threads")
 
 
 def test_personal_overwrites_are_kept(monkeypatch, tmp_path):
@@ -294,7 +335,8 @@ def test_layout_is_consistent():
     channels = [ch for c in CATEGORIES for ch in c.channels]
     keys = [c.key for c in CATEGORIES], [ch.key for ch in channels], [r.key for r in ROLES]
     assert all(len(group) == len(set(group)) for group in keys)
-    known = {r.key for r in ROLES} | {EVERYONE, layout.BOT, layout.ADMIN_BOT}
+    known = {r.key for r in (*ROLES, *layout.SELF_ROLE_SPECS)}
+    known |= {EVERYONE, layout.BOT, layout.ADMIN_BOT}
     for spec in (*CATEGORIES, *channels):
         assert set(spec.access or {}) <= known
     assert all(len(ch.tags) <= 20 and max(map(len, ch.tags), default=0) <= 20 for ch in channels)

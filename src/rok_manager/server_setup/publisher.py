@@ -2,33 +2,64 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+from dataclasses import dataclass
 from pathlib import Path
 
 import discord
 
 from rok_manager.server_setup.content import POSTS, Post
 from rok_manager.server_setup.guides import CHECKED, GUIDES
-from rok_manager.server_setup.layout import CATEGORIES
+from rok_manager.server_setup.layout import CATEGORIES, LOCALIZED, language_key
 from rok_manager.server_setup.planner import IdStore, Plan, SetupError, Step
-from rok_manager.services.theme import COLOURS, themed_embed
+from rok_manager.services.theme import bilingual_embeds, single_embeds
 
 ALL_POSTS = POSTS + GUIDES
 NO_MENTIONS = discord.AllowedMentions.none()
 
 
-def build_embeds(post: Post, links: dict[str, str]) -> list[discord.Embed]:
-    banner = discord.Embed(colour=COLOURS[post.style])
-    banner.set_image(url=f"attachment://{post.banner}.png")
-    polish = themed_embed(f"🇵🇱 {post.title_pl}", post.text_pl.format_map(links), post.style)
-    polish.remove_footer()
-    english = themed_embed(f"🇬🇧 {post.title_en}", post.text_en.format_map(links), post.style)
-    if post.sources:
-        english.add_field(
-            name=f"📚 Źródła / Sources • {CHECKED}",
-            value="\n".join(f"[{name}]({url})" for name, url in post.sources),
+@dataclass(frozen=True, slots=True)
+class Target:
+    """Jedna wiadomość na jednym kanale."""
+
+    id: str
+    channel: str
+    title: str
+    embeds: list[discord.Embed]
+    tags: tuple[str, ...]
+
+
+def build_targets(post: Post, links: dict[str, str]) -> list[Target]:
+    """Kanał z wersjami językowymi dostaje dwie wiadomości, pozostałe jedną dwujęzyczną."""
+    english = links | {key: links[language_key(key, "en")] for key in LOCALIZED}
+    text_pl, text_en = post.text_pl.format_map(links), post.text_en.format_map(english)
+    if post.channel not in LOCALIZED:
+        embeds = bilingual_embeds(
+            post.banner, post.style, post.title_pl, text_pl, post.title_en, text_en
         )
-    return [banner, polish, english]
+        return [Target(post.id, post.channel, post.title_pl, embeds, post.tags)]
+
+    targets = []
+    versions = (("pl", post.title_pl, text_pl, "Źródła"), ("en", post.title_en, text_en, "Sources"))
+    for language, title, text, label in versions:
+        embeds = single_embeds(post.banner, post.style, title, text)
+        if post.sources:
+            embeds[-1].add_field(
+                name=f"📚 {label} • {CHECKED}",
+                value="\n".join(f"[{name}]({url})" for name, url in post.sources),
+            )
+        other = "EN" if language == "pl" else "PL"
+        targets.append(
+            Target(
+                post.id if language == "pl" else f"{post.id}_en",
+                language_key(post.channel, language),
+                title,
+                embeds,
+                tuple(tag for tag in post.tags if tag != other),
+            )
+        )
+    return targets
 
 
 def _fingerprint(embeds: list[discord.Embed], image: bytes) -> int:
@@ -36,7 +67,34 @@ def _fingerprint(embeds: list[discord.Embed], image: bytes) -> int:
     return int.from_bytes(hashlib.sha256(text + image).digest()[:6])
 
 
-def plan_posts(channels: list, store: IdStore, banners: Path) -> Plan:
+async def find_missing(channels: list, store: IdStore) -> set[int]:
+    """ID wpisów, które ktoś usunął, na przykład przez /mod wyczysc."""
+    by_id = {channel.id: channel for channel in channels}
+
+    async def check(key: str, message_id: int) -> int | None:
+        channel = by_id.get(store.get(f"channel:{key}"))
+        if channel is None:
+            return None
+        try:
+            if isinstance(channel, discord.ForumChannel):
+                channel = await channel.guild.fetch_channel(message_id)
+            await channel.fetch_message(message_id)
+        except discord.NotFound:
+            return message_id
+        return None
+
+    checks = []
+    for post in ALL_POSTS:
+        for language in ("pl", "en") if post.channel in LOCALIZED else ("pl",):
+            post_id = f"{post.id}_en" if language == "en" else post.id
+            if message_id := store.get(f"message:{post_id}"):
+                checks.append(check(language_key(post.channel, language), message_id))
+    return {number for number in await asyncio.gather(*checks) if number}
+
+
+def plan_posts(
+    channels: list, store: IdStore, banners: Path, missing: frozenset | set = frozenset()
+) -> Plan:
     plan = Plan()
     by_id = {channel.id: channel for channel in channels}
     names = {ch.key: ch.name for category in CATEGORIES for ch in category.channels}
@@ -46,49 +104,55 @@ def plan_posts(channels: list, store: IdStore, banners: Path) -> Plan:
     }
 
     for post in ALL_POSTS:
-        channel = found[post.channel]
-        if channel is None:
-            plan.notes.append(f"{names[post.channel]}: brak kanału, uruchom najpierw server_setup.")
-            continue
         path = banners / f"{post.banner}.png"
         if not path.is_file():
             raise SetupError(f"Brak pliku {path}.")
-        embeds = build_embeds(post, links)
-        fingerprint = _fingerprint(embeds, path.read_bytes())
-        message_id = store.get(f"message:{post.id}")
-        if message_id and store.get(f"hash:{post.id}") == fingerprint:
-            continue
-        sign = "~" if message_id else "+"
-        plan.steps.append(
-            Step(
-                f"{sign} {channel.name}: {post.title_pl}",
-                _publisher(post, channel, embeds, path, message_id, fingerprint, store),
+        for target in build_targets(post, links):
+            channel = found[target.channel]
+            if channel is None:
+                plan.notes.append(
+                    f"{names[target.channel]}: brak kanału, uruchom najpierw server_setup."
+                )
+                continue
+            fingerprint = _fingerprint(target.embeds, path.read_bytes())
+            message_id = store.get(f"message:{target.id}")
+            if message_id in missing:
+                message_id = None
+            if message_id and store.get(f"hash:{target.id}") == fingerprint:
+                continue
+            sign = "~" if message_id else "+"
+            plan.steps.append(
+                Step(
+                    f"{sign} {channel.name}: {target.title}",
+                    _publisher(target, channel, path, message_id, fingerprint, store),
+                )
             )
-        )
     return plan
 
 
-def _publisher(post, channel, embeds, path, message_id, fingerprint, store):
+def _publisher(target: Target, channel, path: Path, message_id, fingerprint, store):
     async def apply() -> None:
         file = discord.File(path)
+        options = {"embeds": target.embeds, "allowed_mentions": NO_MENTIONS}
+        is_forum = isinstance(channel, discord.ForumChannel)
+        available = channel.available_tags if is_forum else []
+        tags = [tag for tag in available if tag.name in target.tags]
         if message_id:
             # W forum pierwsza wiadomość ma to samo ID co wątek.
-            is_forum = isinstance(channel, discord.ForumChannel)
             place = await channel.guild.fetch_channel(message_id) if is_forum else channel
             message = place.get_partial_message(message_id)
-            await message.edit(embeds=embeds, attachments=[file], allowed_mentions=NO_MENTIONS)
-        elif isinstance(channel, discord.ForumChannel):
+            await message.edit(attachments=[file], **options)
+            # Gdy ktoś zmienił nazwy tagów, zostawiamy te, które wpis już ma.
+            if is_forum and len(tags) == len(target.tags):
+                await place.edit(applied_tags=tags)
+        elif is_forum:
             created = await channel.create_thread(
-                name=post.title_pl,
-                embeds=embeds,
-                file=file,
-                applied_tags=[tag for tag in channel.available_tags if tag.name in post.tags],
-                allowed_mentions=NO_MENTIONS,
+                name=target.title, file=file, applied_tags=tags, **options
             )
-            store.set(f"message:{post.id}", created.thread.id)
+            store.set(f"message:{target.id}", created.thread.id)
         else:
-            message = await channel.send(embeds=embeds, file=file, allowed_mentions=NO_MENTIONS)
-            store.set(f"message:{post.id}", message.id)
-        store.set(f"hash:{post.id}", fingerprint)
+            message = await channel.send(file=file, **options)
+            store.set(f"message:{target.id}", message.id)
+        store.set(f"hash:{target.id}", fingerprint)
 
     return apply
