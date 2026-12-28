@@ -14,6 +14,7 @@
 - Weryfikacja: panel, formularz, decyzja administracji i rola `Członek`. Zgłoszenia w SQLite.
 - Polecenie `python -m rok_manager.server_setup`: układ serwera z podglądem i kopią.
 - Dwujęzyczne embedy z banerami na kanałach oraz spersonalizowane powitania od bota.
+- `/poradniki usun`: usuwanie poradnika w obu wersjach.
 - Własne rodzaje poradników i tagi: `/poradniki` oraz tworzenie wprost w `/dodaj poradnik`.
 - `/napisz`, `/dodaj uzupelnienie` i czyszczenie kanału przez `/mod wyczysc` (wiadomości osób albo wszystko).
 - Komendy `/mod` i `/pomoc`, poprawianie, usuwanie i zgłaszanie wpisów z menu wiadomości.

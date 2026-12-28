@@ -330,7 +330,8 @@ class Publishing(commands.Cog):
             polish, english = (store.get(f"message:{post.id}{end}") for end in ("", "_en"))
             if post.channel in GUIDE_FORUMS and polish and english:
                 pairs[f"guide:{polish}"] = english
-        await self.settings.save(pairs)
+        known = await self.settings.load("")
+        await self.settings.save({key: en for key, en in pairs.items() if key not in known})
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         ids = await self.settings.load("role:")
@@ -598,14 +599,14 @@ class Publishing(commands.Cog):
         oba: bool = True,
         tlumacz: bool = True,
     ) -> None:
-        guide = await self._guide(interaction.guild, poradnik)
-        second = await self._guide(interaction.guild, druga_wersja) if druga_wersja else None
+        guide = await self.find_guide(interaction.guild, poradnik)
+        second = await self.find_guide(interaction.guild, druga_wersja) if druga_wersja else None
         if guide is None or (druga_wersja and second is None):
             await self._refuse(interaction, "Wybierz poradnik z listy podpowiedzi.")
             return
-        language, versions = await self._versions(guide)
+        language, versions = await self.versions(guide)
         if second:
-            other, _ = await self._versions(second)
+            other, _ = await self.versions(second)
             if other == language:
                 await self._refuse(interaction, "Druga wersja musi być z forum w innym języku.")
                 return
@@ -648,13 +649,16 @@ class Publishing(commands.Cog):
         threads = {thread.id: thread for thread in (*archived, *guild.threads)}
         return [(t, forums[t.parent_id]) for t in threads.values() if t.parent_id in forums]
 
-    async def _guide(self, guild: discord.Guild, value: str) -> discord.Thread | None:
+    def forget_archive(self) -> None:
+        self._archive = (0, [])
+
+    async def find_guide(self, guild: discord.Guild, value: str) -> discord.Thread | None:
         if not value.isdecimal():
             return None
         found = await self._guides(guild)
         return next((thread for thread, _ in found if thread.id == int(value)), None)
 
-    async def _versions(self, channel) -> tuple[str | None, dict[str, int]]:
+    async def versions(self, channel) -> tuple[str | None, dict[str, int]]:
         """Język kanału lub wątku oraz ID znanych wersji. Zwykły kanał nie ma języka."""
         ids = await self.settings.load("channel:")
         thread = isinstance(channel, discord.Thread)
@@ -702,7 +706,7 @@ class Publishing(commands.Cog):
         if not (allowed.view_channel and can_write):
             await self._refuse(interaction, "Nie masz prawa pisać na tym kanale.")
             return
-        language, versions = await self._versions(channel)
+        language, versions = await self.versions(channel)
         if oba is None:
             oba = language is not None
         if language is None:

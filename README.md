@@ -47,6 +47,7 @@ Zapamiętane ID są w `data/server_layout.json`.
 |---|---|
 | `/dodaj poradnik` | wpis na forum z tagami i źródłem; nowy rodzaj lub tag powstanie po wpisaniu nazwy |
 | `/dodaj ogloszenie`, `rozkaz`, `kalendarz`, `kod` | embed z banerem na właściwym kanale |
+| `/poradniki usun` | usuwa poradnik w obu wersjach językowych, po potwierdzeniu |
 | `/poradniki rodzaj`, `usun-rodzaj` | własny rodzaj poradnika z szablonem PL i EN |
 | `/poradniki tag`, `zmien-tag`, `usun-tag`, `lista` | tagi na forach PL i EN (najwyżej 20 na forum) |
 | `/dodaj uzupelnienie` | nowa część pod istniejącym poradnikiem, w obu wersjach językowych |

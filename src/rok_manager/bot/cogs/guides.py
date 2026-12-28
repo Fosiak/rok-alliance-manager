@@ -136,6 +136,70 @@ class Guides(commands.Cog):
         found = [name for name in names if current.casefold() in name.casefold()]
         return [app_commands.Choice(name=name, value=name) for name in found[:25]]
 
+    # Poradniki
+
+    @group.command(name="usun", description="Usuwa poradnik razem z komentarzami")
+    @app_commands.describe(
+        poradnik="Zacznij pisać tytuł i wybierz z listy",
+        obie_wersje="Usuń też wersję w drugim języku (domyślnie tak)",
+    )
+    async def delete_guide(
+        self, interaction: discord.Interaction, poradnik: str, obie_wersje: bool = True
+    ) -> None:
+        await interaction.response.defer(ephemeral=True)
+        publishing = self.bot.get_cog("Publishing")
+        guide = await publishing.find_guide(interaction.guild, poradnik)
+        if guide is None:
+            await self._tell(interaction, "Wybierz poradnik z listy podpowiedzi.")
+            return
+        threads = [guide]
+        _, versions = await publishing.versions(guide)
+        for number in versions.values() if obie_wersje else ():
+            if number != guide.id:
+                second = await publishing.find_guide(interaction.guild, str(number))
+                threads += [second] if second else []
+
+        async def confirm(click: discord.Interaction) -> str:
+            if not await self.interaction_check(click):
+                return "To mogą zrobić tylko R4, R5 i DEV."
+            deleted = 0
+            for thread in threads:
+                try:
+                    await thread.delete()
+                except discord.NotFound:
+                    pass  # ktoś usunął go wcześniej
+                except discord.HTTPException as error:
+                    log.warning("Nie udało się usunąć poradnika: %s", error)
+                    continue
+                deleted += 1
+                await self.catalog.forget_guide(thread.id)
+                await self._log(click, "🗑️ Usunięty poradnik", thread.name)
+            publishing.forget_archive()
+            if deleted < len(threads):
+                return f"Usunięto {deleted} z {len(threads)}. {FAILED}"
+            return "Poradnik usunięty."
+
+        names = "\n".join(f"▫️ {discord.utils.escape_markdown(t.name)} {t.mention}" for t in threads)
+        note = ""
+        if obie_wersje and len(threads) == 1:
+            note = "\n⚠️ Nie znam drugiej wersji językowej. Jeśli istnieje, usuń ją osobno."
+        await interaction.followup.send(
+            embed=themed_embed(
+                "🗑️ Usunąć ten poradnik?",
+                f"{names}{note}\n\nZnikną też uzupełnienia i komentarze. "
+                "**Tego nie da się cofnąć.**",
+                Style.WAR,
+            ),
+            view=ConfirmView(confirm),
+            ephemeral=True,
+        )
+
+    @delete_guide.autocomplete("poradnik")
+    async def suggest_guides(
+        self, interaction: discord.Interaction, current: str
+    ) -> list[app_commands.Choice[str]]:
+        return await self.bot.get_cog("Publishing").suggest_guides(interaction, current)
+
     # Tagi
 
     @group.command(name="tag", description="Tworzy tag na forum PL i EN")

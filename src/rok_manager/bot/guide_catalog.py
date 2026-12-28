@@ -40,6 +40,12 @@ class GuideCatalog:
         self.settings = SettingsRepository(bot.db)
         self.repository = GuideRepository(bot.db)
 
+    async def forget_guide(self, thread_id: int) -> None:
+        """Rozłącza parę PL i EN. Zero zostaje, żeby start bota nie odtworzył pary."""
+        pairs = await self.settings.load("guide:")
+        broken = [pl for pl, en in pairs.items() if thread_id in (int(pl), en)]
+        await self.settings.save({f"guide:{polish}": 0 for polish in broken})
+
     async def forums(self, guild: discord.Guild, key: str) -> dict[str, discord.ForumChannel]:
         ids = await self.settings.load("channel:")
         found = {lang: guild.get_channel(ids.get(language_key(key, lang), 0)) for lang in LANGUAGES}

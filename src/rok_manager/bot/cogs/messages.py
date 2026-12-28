@@ -12,6 +12,7 @@ from discord.ext import commands
 from rok_manager.bot.cogs.events import refreshed
 from rok_manager.bot.cogs.publishing import MAX_PLAIN, MAX_TEXT, MAX_TITLE
 from rok_manager.bot.confirm import FAILED, ConfirmView
+from rok_manager.bot.guide_catalog import GuideCatalog
 from rok_manager.bot.journal import journal
 from rok_manager.bot.language import pick
 from rok_manager.bot.role_safety import is_officer
@@ -152,6 +153,7 @@ class Messages(commands.Cog):
             if thread:
                 # Wpis na forum to cały wątek, razem z komentarzami.
                 await thread.delete()
+                await GuideCatalog(self.bot).forget_guide(thread.id)
             else:
                 await message.delete()
             await journal(

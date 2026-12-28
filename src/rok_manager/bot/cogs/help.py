@@ -26,7 +26,7 @@ OFFICER = {
     "📝 Treści": (
         "`/dodaj`: poradnik, ogloszenie, rozkaz, kalendarz, kod, wydarzenie\n"
         "`/dodaj uzupelnienie`: nowa część istniejącego poradnika\n"
-        "`/poradniki`: własne rodzaje i tagi poradników\n"
+        "`/poradniki`: usuwanie poradników, własne rodzaje i tagi\n"
         "`/napisz`: wiadomość jako bot na dowolnym kanale\n"
         "Prawy przycisk na wpisie bota → Aplikacje: **Popraw wpis**, **Usuń wpis**"
     ),

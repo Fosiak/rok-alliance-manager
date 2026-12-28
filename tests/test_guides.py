@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import discord
 import pytest
-from test_leader_commands import click, database_bot, shown
+from test_leader_commands import click, database_bot, place, shown, with_places
 from test_roles_cog import world
 
 from rok_manager.bot.cogs.guides import Guides
@@ -223,5 +223,34 @@ def test_builtin_kind_cannot_be_replaced(name):
         item = leader(w)
         await Guides.kind.callback(Guides(bot), item, name)
         item.response.send_modal.assert_not_awaited()
+
+    run(scenario)
+
+
+@pytest.mark.parametrize(("both", "left"), [(True, []), (False, [5120])])
+def test_guide_is_deleted_after_confirmation(both, left):
+    async def scenario(bot, w, polish, english):
+        cog, publishing = Guides(bot), Publishing(bot)
+        bot.get_cog.return_value = publishing
+        threads = [place(discord.Thread, 5020, 502), place(discord.Thread, 5120, 512)]
+        for thread in threads:
+            thread.delete, thread.mention = AsyncMock(), "<#1>"
+        with_places(w, *threads)
+        await publishing.settings.save({"guide:5020": 5120})
+
+        item = leader(w)
+        await Guides.delete_guide.callback(cog, item, "5020", both)
+        threads[0].delete.assert_not_awaited()
+        view = item.followup.send.await_args.kwargs["view"]
+        assert "R4" in await view._confirm(click(w, "r1"))
+        threads[0].delete.assert_not_awaited()
+
+        assert await view._confirm(leader(w)) == "Poradnik usunięty."
+        threads[0].delete.assert_awaited_once()
+        assert threads[1].delete.await_count == int(both)
+        # Druga wersja nie wskazuje już na usunięty wątek.
+        for number in left:
+            _, versions = await publishing.versions(threads[1])
+            assert versions == {"en": number}
 
     run(scenario)
