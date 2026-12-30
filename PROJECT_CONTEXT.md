@@ -83,8 +83,9 @@
 
 ## Ograniczenia hostingu
 
-Stan na 27 grudnia 2026, do ponownego sprawdzenia przed wdrożeniem:
+Stan na 31 grudnia 2026. Instrukcja wdrożenia: `docs/HOSTING.md`.
 
 - 256 MB pamięci, 25% rdzenia, 512 MB dysku.
-- Ręczne odnawianie co najmniej raz na 4 dni. Automatyzacja jest zabroniona.
+- Ręczne odnawianie co najmniej raz na 4 dni. Automatyzacja jest zabroniona, więc bot tylko
+  przypomina (`cogs/maintenance.py`). Tam jest też codzienna kopia bazy na `bot-logs`.
 - Aktualizacja z GitHuba tylko w trybie Merge, bo „Replace all files” usuwa bazę.

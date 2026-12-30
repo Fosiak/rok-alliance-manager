@@ -1,0 +1,4 @@
+# Biblioteki bota na hostingu (instalowane przy każdym starcie). Lokalnie używaj pyproject.toml.
+aiosqlite==0.22.1
+discord.py==2.7.1
+python-dotenv==1.2.5

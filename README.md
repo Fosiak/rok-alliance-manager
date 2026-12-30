@@ -29,6 +29,8 @@ Ostatnie polecenie sprawdza konfigurację. Tokeny i ID serwera wpisz w `.env`.
 Bot działa do naciśnięcia Ctrl+C. Komendy: `/ping` (dla wszystkich) i `/status`
 (dla osób z uprawnieniem Zarządzanie serwerem). Pamięć procesu trafia do logów co 30 minut.
 
+Uruchomienie bez włączonego komputera: [docs/HOSTING.md](docs/HOSTING.md).
+
 ## Struktura serwera
 
 ```powershell

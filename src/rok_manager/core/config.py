@@ -38,6 +38,7 @@ class Settings:
     dev_user_id: int | None = None
     dev_role_id: int | None = None
     deepl_key: str = field(default="", repr=False)
+    renewal_days: int = 0  # co ile dni przypominać o odnowieniu hostingu, 0 = wcale
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Self:
@@ -70,12 +71,17 @@ class Settings:
             else:
                 dev_ids[key.lower()] = int(raw) if raw else None
 
+        renewal_days = env.get("RENEWAL_REMINDER_DAYS", "").strip() or "0"
+        if not (renewal_days.isascii() and renewal_days.isdigit()):
+            problems.append("RENEWAL_REMINDER_DAYS musi być liczbą albo pozostać puste")
+
         if problems:
             raise ConfigError(problems)
         return cls(
             token=token,
             guild_id=guild_id,
             log_level=log_level,
+            renewal_days=int(renewal_days),
             deepl_key=env.get("DEEPL_API_KEY", "").strip(),
             **dev_ids,
         )

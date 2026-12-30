@@ -14,6 +14,7 @@
 - Weryfikacja: panel, formularz, decyzja administracji i rola `Członek`. Zgłoszenia w SQLite.
 - Polecenie `python -m rok_manager.server_setup`: układ serwera z podglądem i kopią.
 - Dwujęzyczne embedy z banerami na kanałach oraz spersonalizowane powitania od bota.
+- Hosting: `main.py`, `requirements.txt`, codzienna kopia bazy i przypomnienie o odnowieniu.
 - Wprowadzenie: dostęp do serwera dopiero po weryfikacji i wyborze ról. Otwarty `general`.
 - `/napisz-do`: prywatna wiadomość od bota do wybranej osoby.
 - `/poradniki usun`: usuwanie poradnika w obu wersjach.
