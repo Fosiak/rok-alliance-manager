@@ -55,6 +55,9 @@
 - Rola `Członek` jest ogólna, bez rangi. Rangi dostaną później dostęp do dalszych kanałów.
 - Bot nadaje tylko rolę wybraną w `/weryfikacja-panel` i odmawia ról z ryzykownymi
   uprawnieniami. Zgłoszenia zatwierdza człowiek, bot nie sprawdza ID w grze.
+- Po zatwierdzeniu osoba ma rolę `Nowy / Newcomer`, a dostęp dostaje po wyborze języka
+  i jednostek (decyzja właściciela z 28 grudnia 2026). Wprowadzenie Discorda odpadło, bo
+  wymaga kanałów otwartych do pisania dla wszystkich.
 - Jedno ID gubernatora może należeć do jednej osoby.
 
 ## Styl
@@ -62,7 +65,7 @@
 - Motyw Rise of Kingdoms. Embedy w `services/theme.py`: złoty (główny), granatowy
   (informacje), karmazynowy (wojna), stopka „Faryzeusze [BZW] • Królestwo 4254”.
 - Kategorie na serwerze: 🏛️ Ratusz (tylko do czytania), 🍺 Tawerna, Kanały głosowe
-  i 👑 Zamek (administracja). Niezweryfikowani widzą tylko kanał `weryfikacja`.
+  i 👑 Zamek (administracja). Niezweryfikowani widzą welcome, rules, verification i general.
 
 ## Otwarte kwestie
 

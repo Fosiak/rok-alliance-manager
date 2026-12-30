@@ -52,9 +52,20 @@ Zapamiętane ID są w `data/server_layout.json`.
 | `/poradniki tag`, `zmien-tag`, `usun-tag`, `lista` | tagi na forach PL i EN (najwyżej 20 na forum) |
 | `/dodaj uzupelnienie` | nowa część pod istniejącym poradnikiem, w obu wersjach językowych |
 | `/napisz` | wiadomość jako bot: zwykły tekst albo z tytułem i banerem (`ozdobna`) |
+| `/napisz-do` | prywatna wiadomość od bota z banerem; kto pisał, widać na `bot-logs` |
 | `/dodaj wydarzenie` | zapisy z przyciskami i przypomnienie 30 minut przed startem (czas UTC) |
 | `/serwer kategoria`, `/serwer kanal` | nowa kategoria lub kanał z szablonu dostępu |
 | `/serwer edytuj` | nazwa, opis i tryb wolny kanału |
+
+### Wejście nowej osoby
+
+1. Formularz na `verification`: ID gubernatora, nick, język.
+2. R4 lub R5 zatwierdza zgłoszenie i wybiera rangę. Osoba dostaje rolę `Nowy / Newcomer`.
+3. Na `select-roles` klika **Dokończ wejście** i wybiera język, jednostki oraz powiadomienia.
+4. Bot nadaje `Verified`, rangę i wybrane role. Gość dostaje dostęp od razu po zatwierdzeniu.
+
+Gdy ktoś utknie w kroku 3, `/ranga` wpuszcza go bez wyboru ról. Kanał `general` jest otwarty
+także dla niezweryfikowanych.
 
 ### Moderacja
 

@@ -189,7 +189,7 @@ def test_apply_reuses_channels_and_second_run_is_empty(monkeypatch, tmp_path, ca
     assert server.by_name("✅・verification")["parent_id"] == 10
     assert server.by_name("prywatny pomysł")["parent_id"] is None
     assert next(r for r in server.roles if r["id"] == "5")["name"] == "Verified"
-    assert [r["permissions"] for r in server.roles if int(r["id"]) > 1000] == ["0"] * 21
+    assert [r["permissions"] for r in server.roles if int(r["id"]) > 1000] == ["0"] * 22
     assert list((tmp_path / "backups").glob("*.json"))
 
     server.writes.clear()
@@ -261,9 +261,14 @@ def test_access_from_each_role(monkeypatch, tmp_path):
 
     # Osoba bez roli
     visible = {c["name"] for c in server.channels if can(server, c["name"])}
-    assert {"👋・welcome", "📜・rules", "✅・verification"} <= visible
-    assert not {"📢・announcements-pl", "💬・general", "📝・verification-requests"} & visible
+    assert {"👋・welcome", "📜・rules", "✅・verification", "💬・general"} <= visible
+    hidden = {"📢・announcements-pl", "🎭・select-roles", "📝・verification-requests"}
+    assert not hidden & visible
     assert not can(server, "📜・rules", flag="send_messages")
+    assert can(server, "💬・general", flag="send_messages")
+    # Po weryfikacji, przed wyborem ról
+    newcomer = {c["name"] for c in server.channels if can(server, c["name"], "Nowy / Newcomer")}
+    assert newcomer - visible == {"🎭・select-roles"}
     # Verified bez rangi
     assert can(server, "💬・general", verified, flag="send_messages")
     assert not can(server, "💬・alliance-chat", verified)
@@ -297,7 +302,9 @@ def test_access_from_each_role(monkeypatch, tmp_path):
     assert can(server, "💬・general", "Guest", flag="send_messages")
     assert not can(server, "💬・alliance-chat", "Guest")
     assert not can(server, "📖・game-guides-pl", "Guest")
-    for hidden in ("🧪・bot-testing", "📑・bot-logs", "🗺️・war-strategy"):
+    assert can(server, "🗺️・war-strategy", r1)
+    assert not can(server, "🗺️・war-strategy", verified)
+    for hidden in ("🧪・bot-testing", "📑・bot-logs"):
         assert not can(server, hidden, r1, verified)
     # Boty
     assert can(server, "📝・verification-requests", "BZW Bot", flag="send_messages")

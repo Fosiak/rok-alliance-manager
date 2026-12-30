@@ -93,6 +93,7 @@ MIGRATIONS = (
         PRIMARY KEY (forum, name_pl)
     );
     """,
+    "ALTER TABLE verification_requests ADD COLUMN rank TEXT NOT NULL DEFAULT '';",
 )
 
 

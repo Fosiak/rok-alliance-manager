@@ -394,6 +394,50 @@ def test_new_guide_versions_are_paired():
     run(scenario)
 
 
+def recipient(w):
+    person = MagicMock(spec=discord.Member, id=7, bot=False, mention="<@7>")
+    person.guild = MagicMock(icon=None)
+    person.guild.name = "Faryzeusze"
+    person.send = AsyncMock()
+    return person
+
+
+@pytest.mark.parametrize(("signed", "name"), [(True, "Wódz"), (False, "R4 / R5")])
+def test_private_message_is_previewed_and_sent_once_confirmed(signed, name):
+    async def scenario(bot):
+        w, cog, item = world(), Publishing(bot), click(world(), "r4")
+        person = recipient(w)
+        item.user.display_name = "Wódz"
+        item.response.send_modal = AsyncMock()
+        draft = await opened(cog, "write_private", item, osoba=person, podpis=signed)
+        preview = click(w, "r4")
+        await cog.preview(preview, replace(draft, title_pl="Brawo", text_pl="Dobra robota"))
+        assert "<@7>" in shown(preview)["content"]
+        person.send.assert_not_awaited()
+
+        confirm = shown(preview)["view"]._confirm
+        assert "R4" in await confirm(click(w, "r1"))
+        person.send.assert_not_awaited()
+        assert "Wysłano" in await confirm(click(w, "r4"))
+        banner, body = person.send.await_args.kwargs["embeds"]
+        assert banner.image.url == "attachment://leadership.png"
+        assert (body.title, body.author.name) == ("Brawo", "Faryzeusze")
+        assert name in body.fields[0].name
+
+    run(scenario)
+
+
+def test_closed_private_messages_are_explained():
+    async def scenario(bot):
+        w = world()
+        person = recipient(w)
+        person.send.side_effect = discord.Forbidden(MagicMock(status=403, reason=""), "")
+        draft = Draft("dm_info", title_pl="T", text_pl="x", recipient=person, signature="W")
+        assert "nic nie wysłano" in await Publishing(bot).publish(click(w, "r4"), draft)
+
+    run(scenario)
+
+
 def test_double_click_runs_once():
     async def scenario():
         confirm = AsyncMock(return_value="ok")

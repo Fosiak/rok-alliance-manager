@@ -94,7 +94,7 @@ def build_overwrites(
 ) -> dict[discord.Role, discord.PermissionOverwrite]:
     """Zamienia poziomy dostępu na nadpisania Discorda. Pomija role, których jeszcze nie ma."""
     public = EVERYONE in access
-    read_only = public or any(level is not Access.WRITE for level in access.values())
+    read_only = any(level is not Access.WRITE for level in access.values())
     deny = {}
     if not public:
         deny["view_channel"] = False

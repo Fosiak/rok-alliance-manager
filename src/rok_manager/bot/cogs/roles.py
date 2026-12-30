@@ -20,7 +20,13 @@ from rok_manager.services.theme import Style, themed_embed
 
 log = logging.getLogger(__name__)
 
+FINISH_ID = "bzw:onboarding:start"
 PANEL_TEXT = (
+    "**Nowa osoba?** Kliknij **Dokończ wejście**. Po wyborze języka i jednostek otworzy się "
+    "cały serwer.\n"
+    "🇬🇧 **New here?** Click **Finish joining**. The whole server opens once you choose your "
+    "language and troops.\n\n"
+    "**Masz już dostęp?**\n"
     "Wybierz w menu poniżej, czym walczysz, o czym mamy Ci przypominać i w jakim języku "
     "rozmawiasz. Możesz zaznaczyć kilka pozycji.\n"
     "Nowy wybór **zastępuje** poprzedni w danym menu. Aby usunąć role, wyczyść wybór.\n\n"
@@ -28,6 +34,7 @@ PANEL_TEXT = (
     "several options.\n"
     "A new choice **replaces** the previous one in that menu. Clear it to remove the roles."
 )
+PANEL_TITLE = "🎭 Zbrojownia ról / Role Armoury"
 NOT_READY = "Role nie są jeszcze skonfigurowane. / Roles are not configured yet."
 RANK_CHOICES = [
     app_commands.Choice(name="R1・Recruit", value="r1"),
@@ -64,6 +71,17 @@ class SelfRoleView(discord.ui.View):
         super().__init__(timeout=None)
         for group in SELF_ROLE_GROUPS:
             self.add_item(SelfRoleSelect(cog, group))
+        self.cog = cog
+
+    @discord.ui.button(
+        label="Dokończ wejście / Finish joining",
+        emoji="🚪",
+        style=discord.ButtonStyle.success,
+        custom_id=FINISH_ID,
+        row=4,
+    )
+    async def finish(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
+        await self.cog.bot.get_cog("Onboarding").begin(interaction)
 
 
 class Roles(commands.Cog):
@@ -85,11 +103,36 @@ class Roles(commands.Cog):
         if guild is None:
             return
         _, missing = await self.sync_ids(guild)
+        await self.refresh_panel(guild)
         if not self.announced:
             self.announced = True
             await journal(
                 self.bot, "🟢 Bot uruchomiony", {"Brakuje": ", ".join(missing) or "niczego"}
             )
+
+    async def refresh_panel(self, guild: discord.Guild) -> None:
+        """Dodaje do panelu przycisk wejścia. Bez niego nowe osoby nie dostałyby dostępu."""
+        channels = await self.settings.load("channel:")
+        channel = guild.get_channel(channels.get("select_roles", 0))
+        ids = await self.settings.load("role:")
+        if channel is None or any(role.key not in ids for role in SELF_ROLES):
+            return
+        embed = themed_embed(PANEL_TITLE, PANEL_TEXT)
+        try:
+            async for message in channel.history(limit=50):
+                buttons = {
+                    getattr(item, "custom_id", None)
+                    for row in message.components
+                    for item in getattr(row, "children", ())
+                }
+                if message.author.id != self.bot.user.id or "bzw:selfrole:units" not in buttons:
+                    continue
+                if FINISH_ID not in buttons:
+                    await message.edit(embed=embed, view=SelfRoleView(self))
+                return
+            await channel.send(embed=embed, view=SelfRoleView(self))
+        except discord.HTTPException as error:
+            log.warning("Nie udało się odświeżyć panelu ról: %s", error)
 
     async def sync_ids(self, guild: discord.Guild) -> tuple[int, list[str]]:
         """Zapisuje ID elementów o jednoznacznej nazwie. Zwraca liczbę ról i braki."""
@@ -143,7 +186,7 @@ class Roles(commands.Cog):
             return
         try:
             await interaction.channel.send(
-                embed=themed_embed("🎭 Zbrojownia ról / Role Armoury", PANEL_TEXT),
+                embed=themed_embed(PANEL_TITLE, PANEL_TEXT),
                 view=SelfRoleView(self),
             )
         except discord.Forbidden:
@@ -162,6 +205,13 @@ class Roles(commands.Cog):
         ids = await self.settings.load("role:")
         me = await self._me(interaction.guild)
         owned = {role.id for role in interaction.user.roles}
+        if ids.get("newcomer") in owned:
+            # Role języka otwierają kanały, więc nowa osoba wybiera je w oknie wejścia.
+            await interaction.followup.send(
+                "Kliknij **Dokończ wejście** pod menu. / Click **Finish joining** below the menus.",
+                ephemeral=True,
+            )
+            return
         add, remove = [], []
         for item in group.roles:
             role = interaction.guild.get_role(ids.get(item.key, 0))
@@ -235,7 +285,17 @@ class Roles(commands.Cog):
             return "Rangi nie są gotowe. Właściciel musi użyć /synchronizuj-role."
 
         new = roles.get(rank)
+        gaining = [new] if new else []
         losing = list(roles.values())
+        newcomer = interaction.guild.get_role(ids.get("newcomer", 0))
+        if newcomer and newcomer in member.roles:
+            losing.append(newcomer)
+            if rank != "out":
+                # Zarząd wpuszcza osobę, która nie dokończyła wyboru ról.
+                verified = interaction.guild.get_role(ids.get("verified", 0))
+                if verified is None or role_problem(verified, me):
+                    return "Rola Verified nie jest gotowa. Użyj /synchronizuj-role."
+                gaining.append(verified)
         if rank == "out":
             extra = [interaction.guild.get_role(ids.get(key, 0)) for key in ("verified", "guest")]
             if any(role is None or role_problem(role, me) for role in extra):
@@ -244,8 +304,8 @@ class Roles(commands.Cog):
         old = [role for role in losing if role in member.roles and role != new]
         reason = f"Ranga zmieniona przez {interaction.user.id}"
         try:
-            if new and new not in member.roles:
-                await member.add_roles(new, reason=reason)
+            if added := [role for role in gaining if role not in member.roles]:
+                await member.add_roles(*added, reason=reason)
             if old:
                 await member.remove_roles(*old, reason=reason)
         except discord.HTTPException as error:

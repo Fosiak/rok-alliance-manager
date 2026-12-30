@@ -113,6 +113,10 @@ KINDS = {
         "**Cel:** \n**Zbiórka (X, Y):** \n**Jednostki:** ",
         "**Target:** \n**Meeting point (X, Y):** \n**Troops:** ",
     ),
+    # Wiadomości prywatne z /napisz-do.
+    "dm_staff": Kind("Od dowództwa", "general", "leadership", Style.WAR),
+    "dm_info": Kind("Informacja", "general", "announcements"),
+    "dm_event": Kind("Zaproszenie na wydarzenie", "general", "events"),
     # Te trzy trafiają w miejsce wybrane w komendzie, a nie na stały kanał.
     "supplement": Kind(
         "Uzupełnienie poradnika", "game_guides", "", Style.INFO, "alert_guides",
@@ -139,6 +143,8 @@ class Draft:
     language: str = "pl"
     both: bool = True
     translate: bool = True
+    recipient: discord.Member | None = None  # adresat wiadomości prywatnej
+    signature: str = ""
     problem: str = ""
     places: tuple[tuple[str, int], ...] = ()  # język i ID kanału lub wątku
 
@@ -210,6 +216,16 @@ def draft_embeds(draft: Draft, language: str) -> list[discord.Embed]:
         embeds = [themed_embed(title, text, draft.spec.style)]
     if draft.custom:
         embeds[-1].set_author(name=f"📘 {draft.custom.name(language)}")
+    if draft.recipient:
+        guild = draft.recipient.guild
+        embeds[-1].set_author(name=guild.name, icon_url=guild.icon.url if guild.icon else None)
+        polish = language == "pl"
+        embeds[-1].add_field(
+            name=f"✍️ {'Od' if polish else 'From'}: {draft.signature}",
+            value="Bot nie czyta odpowiedzi. Odpisz na serwerze."
+            if polish
+            else "The bot does not read replies. Please answer on the server.",
+        )
     if draft.source:
         label = "Źródło" if language == "pl" else "Source"
         embeds[-1].add_field(
@@ -715,6 +731,68 @@ class Publishing(commands.Cog):
         draft = Draft("fancy" if ozdobna else "message", translate=tlumacz)
         await self._open(interaction, aimed(draft, number, language, versions, jezyk, oba))
 
+    @app_commands.command(name="napisz-do", description="Prywatna wiadomość od bota do osoby")
+    @app_commands.describe(
+        osoba="Kto dostanie wiadomość",
+        styl="Baner i kolor (domyślnie Od dowództwa)",
+        podpis="Pokaż, kto pisze. Nie: podpisze się dowództwo sojuszu",
+        jezyk="W jakim języku piszesz (domyślnie polski)",
+        oba="Dodaj pod spodem wersję w drugim języku (domyślnie nie)",
+        tlumacz="Przetłumacz automatycznie. Nie: drugą wersję wpiszesz ręcznie",
+    )
+    @app_commands.choices(
+        jezyk=LANGUAGE_CHOICES,
+        styl=[
+            app_commands.Choice(name=KINDS[key].label, value=key)
+            for key in ("dm_staff", "dm_info", "dm_event")
+        ],
+    )
+    @app_commands.checks.cooldown(10, 600)
+    async def write_private(
+        self,
+        interaction: discord.Interaction,
+        osoba: discord.Member,
+        styl: str = "dm_staff",
+        podpis: bool = True,
+        jezyk: str = "pl",
+        oba: bool = False,
+        tlumacz: bool = True,
+    ) -> None:
+        if osoba.bot:
+            await self._refuse(interaction, "Do botów nie można pisać.")
+            return
+        author = discord.utils.escape_markdown(interaction.user.display_name)
+        draft = Draft(
+            styl,
+            language=jezyk,
+            both=oba,
+            translate=tlumacz,
+            recipient=osoba,
+            signature=author if podpis else "R4 / R5",
+        )
+        await self._open(interaction, draft)
+
+    async def _send_private(self, interaction: discord.Interaction, draft: Draft) -> str:
+        person = draft.recipient
+        embeds: list[discord.Embed] = []
+        for language in draft.ready:
+            version = draft_embeds(draft, language)
+            embeds += version[1:] if embeds else version
+        try:
+            await person.send(embeds=embeds, **self._options(draft, None))
+        except discord.Forbidden:
+            return (
+                f"{person.mention} nie przyjmuje wiadomości prywatnych z tego serwera, "
+                "więc nic nie wysłano."
+            )
+        # Dowództwo zawsze widzi w logach, kto pisał, także bez podpisu.
+        await journal(
+            self.bot,
+            "✉️ Wiadomość prywatna",
+            {"Tytuł": draft.headline, "Do": person.mention, "Kto": interaction.user.mention},
+        )
+        return f"Wysłano do {person.mention}."
+
     async def _refuse(self, interaction: discord.Interaction, text: str) -> None:
         await interaction.response.send_message(text, ephemeral=True)
 
@@ -756,6 +834,8 @@ class Publishing(commands.Cog):
         places = dict(draft.places)
         targets = dict.fromkeys(f"<#{places[lang]}>" for lang in draft.ready if lang in places)
         text += f" ({', '.join(targets)})." if targets else "."
+        if draft.recipient:
+            text = f"**Podgląd.** Po zatwierdzeniu dostanie to prywatnie {draft.recipient.mention}."
         if draft.spec.plain:
             text += "\nWyślę sam tekst, bez ramki."
         if draft.kind == "supplement" and len(places) == 1:
@@ -790,6 +870,8 @@ class Publishing(commands.Cog):
         # Rola mogła zostać odebrana między podglądem a kliknięciem.
         if not is_officer(interaction.user, roles, self.bot.protection):
             return "Publikować mogą tylko R4, R5 i DEV."
+        if draft.recipient:
+            return await self._send_private(interaction, draft)
         ids = await self.settings.load("channel:")
         guild = interaction.guild
         places = dict(draft.places)

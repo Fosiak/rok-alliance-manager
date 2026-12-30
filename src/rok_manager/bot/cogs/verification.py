@@ -77,6 +77,17 @@ def welcome_embed(member: discord.Member, nick: str) -> discord.Embed:
     return embed
 
 
+def next_step_embed(guild_name: str, nick: str, place: str) -> discord.Embed:
+    """Prywatna instrukcja po zatwierdzeniu, przed wyborem ról."""
+    return themed_embed(
+        f"🛡️ Strażnicy Cię przepuścili, {nick}!",
+        f"Został ostatni krok na **{guild_name}**: wejdź na {place}, kliknij **Dokończ wejście** "
+        "i wybierz język oraz jednostki. Potem otworzy się cały serwer.\n\n"
+        f"🇬🇧 One last step on **{guild_name}**: go to {place}, click **Finish joining** and "
+        "choose your language and troops. Then the whole server will open.",
+    )
+
+
 def decision_embed(guild_name: str, nick: str, governor_id: str, approve: bool) -> discord.Embed:
     """Prywatne powiadomienie o decyzji."""
     if approve:
@@ -290,8 +301,11 @@ class Verification(commands.Cog):
 
     async def start(self, interaction: discord.Interaction) -> None:
         settings = await self.repository.load_settings()
+        newcomer = (await self.settings.load("role:")).get("newcomer")
         if settings is None:
             await reply(interaction, FAILURE)
+        elif any(role.id == newcomer for role in interaction.user.roles):
+            await self.bot.get_cog("Onboarding").begin(interaction)
         elif any(role.id == settings.role_id for role in interaction.user.roles):
             await reply(interaction, "Masz już dostęp. / You are already verified.")
         else:
@@ -354,7 +368,8 @@ class Verification(commands.Cog):
                 raise VerificationError("To zgłoszenie jest już rozpatrzone lub nieaktualne.")
             # Najpierw rola, potem zapis: po błędzie Discorda zgłoszenie nadal czeka.
             member = await self._grant(interaction.guild, request, action) if approve else None
-            await self.repository.decide(request_id, approve, interaction.user.id)
+            rank = action if action in RANK_KEYS else ""
+            await self.repository.decide(request_id, approve, interaction.user.id, rank)
         except VerificationError as error:
             await reply(interaction, str(error))
             return
@@ -368,10 +383,45 @@ class Verification(commands.Cog):
         embed = request_embed(request)
         embed.add_field(name=verdict, value=interaction.user.mention, inline=False)
         await interaction.edit_original_response(embed=embed, view=None)
+        if member and action != "guest" and self._newcomer(interaction.guild, role_ids):
+            await self._invite_to_choose(interaction.guild, member, request.nick)
+            return
         await self._notify(interaction.guild, member, request, approve)
         # Gość nie dołącza do sojuszu, więc bez publicznego powitania.
         if member and action != "guest":
-            await self._welcome(interaction.guild, member, request.nick)
+            await self.welcome(interaction.guild, member, request.nick)
+
+    def _newcomer(self, guild: discord.Guild, role_ids: dict[str, int]) -> discord.Role | None:
+        """Rola przejściowa. Bez niej (stary układ) dostęp przychodzi od razu."""
+        number = role_ids.get("newcomer")
+        return guild.get_role(number) if number else None
+
+    async def _invite_to_choose(
+        self, guild: discord.Guild, member: discord.Member, nick: str
+    ) -> None:
+        channels = await self.settings.load("channel:")
+        channel = guild.get_channel(channels.get("select_roles", 0))
+        place = channel.mention if channel else "select-roles"
+        embed = next_step_embed(guild.name, discord.utils.escape_markdown(nick), place)
+        try:
+            await member.send(embed=embed)
+            return
+        except discord.HTTPException:
+            log.info("Nie można wysłać wiadomości prywatnej do %s", member.id)
+        if channel is None:
+            return
+        try:
+            # Zablokowane wiadomości prywatne: wołamy na kanale, a wpis zniknie po godzinie.
+            await channel.send(
+                content=member.mention,
+                embed=embed,
+                delete_after=3600,
+                allowed_mentions=discord.AllowedMentions(
+                    everyone=False, roles=False, users=[member]
+                ),
+            )
+        except discord.HTTPException as error:
+            log.warning("Nie udało się zaprosić do wyboru ról: %s", error)
 
     async def _grant(
         self, guild: discord.Guild, request: Request, action: str
@@ -395,6 +445,12 @@ class Verification(commands.Cog):
         for item in roles:
             if problem := role_problem(item, me):
                 raise VerificationError(problem)
+        newcomer = self._newcomer(guild, role_ids)
+        if newcomer and action != "guest":
+            # Verified, ranga i język przyjdą dopiero po wyborze ról (cogs/onboarding.py).
+            if problem := role_problem(newcomer, me):
+                raise VerificationError(problem)
+            roles = [newcomer]
         await self.repository.ensure_governor_free(request.governor_id, request.user_id)
         try:
             member = await guild.fetch_member(request.user_id)
@@ -421,7 +477,7 @@ class Verification(commands.Cog):
         except discord.HTTPException:
             log.info("Nie można wysłać wiadomości prywatnej do %s", request.user_id)
 
-    async def _welcome(self, guild: discord.Guild, member: discord.Member, nick: str) -> None:
+    async def welcome(self, guild: discord.Guild, member: discord.Member, nick: str) -> None:
         channel_id = await self.repository.load_welcome_channel()
         channel = guild.get_channel(channel_id) if channel_id else None
         if channel is None:

@@ -28,6 +28,7 @@ OFFICER = {
         "`/dodaj uzupelnienie`: nowa część istniejącego poradnika\n"
         "`/poradniki`: usuwanie poradników, własne rodzaje i tagi\n"
         "`/napisz`: wiadomość jako bot na dowolnym kanale\n"
+        "`/napisz-do`: ozdobna wiadomość prywatna do osoby\n"
         "Prawy przycisk na wpisie bota → Aplikacje: **Popraw wpis**, **Usuń wpis**"
     ),
     "🎖️ Ludzie": (

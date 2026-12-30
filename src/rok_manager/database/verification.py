@@ -24,6 +24,7 @@ class Request:
     nick: str
     status: str
     languages: str = ""
+    rank: str = ""  # ranga przyznana przy zatwierdzeniu
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +80,7 @@ class VerificationRepository:
 
     async def get(self, request_id: int) -> Request | None:
         async with self._db.execute(
-            "SELECT id, user_id, governor_id, nick, status, languages "
+            "SELECT id, user_id, governor_id, nick, status, languages, rank "
             "FROM verification_requests WHERE id = ?",
             (request_id,),
         ) as cursor:
@@ -88,7 +89,7 @@ class VerificationRepository:
 
     async def approved(self, user_id: int) -> Request | None:
         async with self._db.execute(
-            "SELECT id, user_id, governor_id, nick, status, languages "
+            "SELECT id, user_id, governor_id, nick, status, languages, rank "
             "FROM verification_requests WHERE user_id = ? AND status = 'approved'",
             (user_id,),
         ) as cursor:
@@ -98,7 +99,7 @@ class VerificationRepository:
     async def search(self, text: str) -> list[Request]:
         """Szuka dokładnego ID gubernatora lub fragmentu nicku."""
         async with self._db.execute(
-            "SELECT id, user_id, governor_id, nick, status, languages "
+            "SELECT id, user_id, governor_id, nick, status, languages, rank "
             "FROM verification_requests WHERE status = 'approved' "
             "AND (governor_id = ? OR instr(lower(nick), lower(?))) ORDER BY nick LIMIT 15",
             (text, text),
@@ -148,7 +149,9 @@ class VerificationRepository:
                 ) from None
         return Request(cursor.lastrowid, user_id, governor_id, nick, "pending", languages)
 
-    async def decide(self, request_id: int, approved: bool, decided_by: int) -> Request:
+    async def decide(
+        self, request_id: int, approved: bool, decided_by: int, rank: str = ""
+    ) -> Request:
         """Rozstrzyga zgłoszenie tylko raz, nawet gdy kliknie kilka osób."""
         async with self._lock:
             request = await self.get(request_id)
@@ -162,9 +165,9 @@ class VerificationRepository:
                     (request.user_id,),
                 )
             await self._db.execute(
-                "UPDATE verification_requests SET status = ?, decided_by = ?, "
+                "UPDATE verification_requests SET status = ?, decided_by = ?, rank = ?, "
                 "decided_at = CURRENT_TIMESTAMP WHERE id = ?",
-                ("approved" if approved else "rejected", decided_by, request_id),
+                ("approved" if approved else "rejected", decided_by, rank, request_id),
             )
             await self._db.commit()
         return request

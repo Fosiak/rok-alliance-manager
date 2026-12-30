@@ -70,6 +70,8 @@ ROLES = (
     RoleSpec("r2", "R2・Member", 0x2ECC71, hoist=True),
     RoleSpec("r1", "R1・Recruit", 0x95A5A6, hoist=True),
     RoleSpec("verified", "Verified", 0x27AE60, aliases=("Członek",), hoist=True),
+    # Osoba po weryfikacji, która nie wybrała jeszcze ról (bot/cogs/onboarding.py).
+    RoleSpec("newcomer", "Nowy / Newcomer", 0xBDC3C7, hoist=True),
     # Role techniczne: ranga i język naraz. Nadaje je i zdejmuje bot (bot/access.py).
     RoleSpec("alliance_pl", "Alliance PL", 0),
     RoleSpec("alliance_en", "Alliance EN", 0),
@@ -207,7 +209,7 @@ CATEGORIES = (
                 "select_roles",
                 "🎭・select-roles",
                 aliases=("wybór-ról",),
-                access=give(READ, *MEMBERS),
+                access=give(READ, "newcomer", *MEMBERS),
             ),
         ),
         aliases=("🏛️ Ratusz",),
@@ -217,8 +219,13 @@ CATEGORIES = (
         "💬 COMMUNITY",
         COMMUNITY,
         (
-            # Bot wita tu nowe osoby po weryfikacji.
-            ChannelSpec("general", "💬・general", aliases=("ogólny",)),
+            # Otwarty także przed weryfikacją (decyzja właściciela z 28 grudnia 2026).
+            ChannelSpec(
+                "general",
+                "💬・general",
+                aliases=("ogólny",),
+                access={EVERYONE: WRITE} | COMMUNITY,
+            ),
             ChannelSpec("questions", "❓・questions-and-help", aliases=("pytania-i-pomoc",)),
             ChannelSpec("screenshots", "📸・screenshots", aliases=("osiągnięcia",)),
             ChannelSpec("bot_commands", "🤖・bot-commands"),
@@ -252,7 +259,8 @@ CATEGORIES = (
     CategorySpec(
         "kvk",
         "🌍 KINGDOM VS KINGDOM",
-        LEADERS,
+        # Otwarte ręcznie na serwerze dla R1-R3.
+        give(WRITE, *RANKS, *OFFICERS),
         (
             ChannelSpec("kvk_requirements", "🎯・kvk-requirements"),
             ChannelSpec("war_strategy", "🗺️・war-strategy"),

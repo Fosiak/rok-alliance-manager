@@ -26,6 +26,7 @@ EXTENSIONS = (
     "rok_manager.bot.cogs.help",
     "rok_manager.bot.cogs.messages",
     "rok_manager.bot.cogs.moderation",
+    "rok_manager.bot.cogs.onboarding",
     "rok_manager.bot.cogs.publishing",
     "rok_manager.bot.cogs.roles",
     "rok_manager.bot.cogs.server_admin",

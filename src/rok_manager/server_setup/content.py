@@ -37,7 +37,9 @@ POSTS = (
         "**⚜️ Twoja droga do bram**\n"
         "**I.** Przeczytaj prawa sojuszu: {rules}\n"
         "**II.** Podaj ID gubernatora strażnikom: {verification}\n"
-        "**III.** Po otwarciu bram przywitaj się w tawernie: {general}\n\n"
+        "**III.** Gdy strażnicy Cię przepuszczą, wybierz język i jednostki na kanale "
+        "select-roles, a otworzy się cały serwer\n\n"
+        "Masz pytanie? Już teraz możesz pisać w tawernie: {general}\n\n"
         "**🗺️ Co czeka za murami**\n"
         "💬 **Community**: rozmowy, pytania i screenshoty\n"
         "🏰 **Alliance**: rozkazy, wydarzenia i wsparcie dla członków\n"
@@ -49,7 +51,9 @@ POSTS = (
         "**⚜️ Your path to the gates**\n"
         "**I.** Read the laws of the alliance: {rules}\n"
         "**II.** Give your governor ID to the guards: {verification}\n"
-        "**III.** Once the gates open, say hello in the tavern: {general}",
+        "**III.** Once the guards let you in, choose your language and troops in the "
+        "select-roles channel and the whole server will open\n\n"
+        "Any questions? You can already write in the tavern: {general}",
     ),
     Post(
         "rules",
@@ -177,6 +181,7 @@ POSTS = (
         "`/dodaj uzupelnienie`: nowa część istniejącego poradnika\n"
         "`/poradniki`: usuwanie poradników, własne rodzaje i tagi\n"
         "`/napisz`: wiadomość jako bot\n"
+        "`/napisz-do`: prywatna wiadomość od bota\n"
         "`/serwer`: nowa kategoria, nowy kanał, edycja kanału\n"
         "`/ranga`: rangi R1-R3 i odebranie dostępu\n"
         "`/mod`: ostrzeżenia, wyciszenia, bany, czyszczenie i blokada kanału, dane gracza\n"
@@ -192,6 +197,7 @@ POSTS = (
         "`/dodaj uzupelnienie` (supplement): a new part of an existing guide\n"
         "`/poradniki` (guides): delete guides, manage your own types and tags\n"
         "`/napisz` (write): a message sent as the bot\n"
+        "`/napisz-do` (write to): a private message from the bot\n"
         "`/serwer` (server): new category, new channel, edit a channel\n"
         "`/ranga` (rank): ranks R1-R3 and removing access\n"
         "`/mod`: warnings, timeouts, bans, channel clean-up and lock, player info\n"

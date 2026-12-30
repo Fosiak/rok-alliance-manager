@@ -49,6 +49,7 @@ def test_commands_are_registered_for_configured_guild_only():
         "dodaj",
         "mod",
         "napisz",
+        "napisz-do",
         "ping",
         "pomoc",
         "poradniki",
