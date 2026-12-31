@@ -16,7 +16,7 @@
 - Dwujęzyczne embedy z banerami na kanałach oraz spersonalizowane powitania od bota.
 - Hosting: `main.py`, `requirements.txt`, codzienna kopia bazy i przypomnienie o odnowieniu.
 - Wprowadzenie: dostęp do serwera dopiero po weryfikacji i wyborze ról. Otwarty `general`.
-- `/napisz-do`: prywatna wiadomość od bota do wybranej osoby.
+- `/napisz-do`: prywatna wiadomość od bota do wybranej osoby, z tłumaczeniem na jej język.
 - `/poradniki usun`: usuwanie poradnika w obu wersjach.
 - Własne rodzaje poradników i tagi: `/poradniki` oraz tworzenie wprost w `/dodaj poradnik`.
 - `/napisz`, `/dodaj uzupelnienie` i czyszczenie kanału przez `/mod wyczysc` (wiadomości osób albo wszystko).

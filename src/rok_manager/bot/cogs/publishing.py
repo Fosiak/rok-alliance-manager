@@ -26,6 +26,7 @@ from rok_manager.bot.guide_catalog import (
     match,
 )
 from rok_manager.bot.journal import journal
+from rok_manager.bot.language import pick
 from rok_manager.bot.role_safety import is_officer, role_problem
 from rok_manager.database.guides import GuideKind
 from rok_manager.database.settings import SettingsRepository
@@ -145,6 +146,7 @@ class Draft:
     translate: bool = True
     recipient: discord.Member | None = None  # adresat wiadomości prywatnej
     signature: str = ""
+    only_translation: bool = False  # adresat dostaje samo tłumaczenie
     problem: str = ""
     places: tuple[tuple[str, int], ...] = ()  # język i ID kanału lub wątku
 
@@ -183,6 +185,13 @@ class Draft:
     def ready(self) -> list[str]:
         """Gotowe wersje językowe, zaczynając od języka autora."""
         return [lang for lang in (self.language, self.other) if self.filled(lang)]
+
+    @property
+    def outgoing(self) -> list[str]:
+        """Wersje, które dostanie adresat. Puste, gdy brakuje wymaganego tłumaczenia."""
+        if self.only_translation:
+            return [self.other] if self.filled(self.other) else []
+        return self.ready
 
     @property
     def editable(self) -> list[str]:
@@ -737,11 +746,16 @@ class Publishing(commands.Cog):
         styl="Baner i kolor (domyślnie Od dowództwa)",
         podpis="Pokaż, kto pisze. Nie: podpisze się dowództwo sojuszu",
         jezyk="W jakim języku piszesz (domyślnie polski)",
-        oba="Dodaj pod spodem wersję w drugim języku (domyślnie nie)",
+        wersja="Co dostanie ta osoba (domyślnie według jej roli Polish lub English)",
         tlumacz="Przetłumacz automatycznie. Nie: drugą wersję wpiszesz ręcznie",
     )
     @app_commands.choices(
         jezyk=LANGUAGE_CHOICES,
+        wersja=[
+            app_commands.Choice(name="Tylko mój tekst", value="own"),
+            app_commands.Choice(name="Tylko tłumaczenie", value="translated"),
+            app_commands.Choice(name="Obie wersje", value="both"),
+        ],
         styl=[
             app_commands.Choice(name=KINDS[key].label, value=key)
             for key in ("dm_staff", "dm_info", "dm_event")
@@ -755,17 +769,23 @@ class Publishing(commands.Cog):
         styl: str = "dm_staff",
         podpis: bool = True,
         jezyk: str = "pl",
-        oba: bool = False,
+        wersja: str | None = None,
         tlumacz: bool = True,
     ) -> None:
         if osoba.bot:
             await self._refuse(interaction, "Do botów nie można pisać.")
             return
+        if wersja is None:
+            ids = await self.settings.load("role:")
+            # pick zwraca jedną wartość tylko wtedy, gdy osoba wybrała jeden język.
+            spoken = pick(osoba, ids, "pl", "en")
+            wersja = "translated" if spoken in LANGUAGES and spoken != jezyk else "own"
         author = discord.utils.escape_markdown(interaction.user.display_name)
         draft = Draft(
             styl,
             language=jezyk,
-            both=oba,
+            both=wersja != "own",
+            only_translation=wersja == "translated",
             translate=tlumacz,
             recipient=osoba,
             signature=author if podpis else "R4 / R5",
@@ -774,8 +794,10 @@ class Publishing(commands.Cog):
 
     async def _send_private(self, interaction: discord.Interaction, draft: Draft) -> str:
         person = draft.recipient
+        if not draft.outgoing:
+            return "Brakuje tłumaczenia, więc nic nie wysłano."
         embeds: list[discord.Embed] = []
-        for language in draft.ready:
+        for language in draft.outgoing:
             version = draft_embeds(draft, language)
             embeds += version[1:] if embeds else version
         try:
@@ -822,7 +844,7 @@ class Publishing(commands.Cog):
         await interaction.response.defer(ephemeral=True, thinking=interaction.message is None)
         draft = await self._named(await self._translated(draft))
         embeds: list[discord.Embed] = []
-        for language in draft.ready:
+        for language in draft.outgoing or draft.ready:
             version = draft_embeds(draft, language)
             embeds += version[1:] if embeds and draft.spec.banner else version
         if draft.starts_at:
@@ -836,6 +858,8 @@ class Publishing(commands.Cog):
         text += f" ({', '.join(targets)})." if targets else "."
         if draft.recipient:
             text = f"**Podgląd.** Po zatwierdzeniu dostanie to prywatnie {draft.recipient.mention}."
+        if draft.only_translation and draft.outgoing:
+            text += f" Tylko wersja **{draft.other.upper()}**."
         if draft.spec.plain:
             text += "\nWyślę sam tekst, bez ramki."
         if draft.kind == "supplement" and len(places) == 1:
@@ -843,7 +867,12 @@ class Publishing(commands.Cog):
                 "\nNie znam drugiej wersji językowej tego poradnika. Możesz ją wskazać w opcji "
                 "`druga_wersja`."
             )
-        if draft.problem:
+        if not draft.outgoing:
+            text += (
+                f"\n⚠️ {draft.problem} Brakuje wersji {draft.other.upper()}. Kliknij **Popraw** "
+                "i wpisz ją ręcznie."
+            )
+        elif draft.problem:
             text += (
                 f"\n⚠️ {draft.problem} Kliknij **Popraw** i wpisz drugą wersję ręcznie "
                 f"albo zatwierdź samą wersję {names}."
@@ -858,11 +887,14 @@ class Publishing(commands.Cog):
         async def confirm(click: discord.Interaction) -> str:
             return await self.publish(click, draft)
 
+        view = ConfirmView(confirm, lambda: DraftModal(self, draft))
+        if not draft.outgoing:
+            view.remove_item(view.accept)
         await interaction.edit_original_response(
             content=text,
             embeds=embeds,
             attachments=banner_files(draft),
-            view=ConfirmView(confirm, lambda: DraftModal(self, draft)),
+            view=view,
         )
 
     async def publish(self, interaction: discord.Interaction, draft: Draft) -> str:

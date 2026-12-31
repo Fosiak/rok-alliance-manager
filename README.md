@@ -54,7 +54,7 @@ Zapamiętane ID są w `data/server_layout.json`.
 | `/poradniki tag`, `zmien-tag`, `usun-tag`, `lista` | tagi na forach PL i EN (najwyżej 20 na forum) |
 | `/dodaj uzupelnienie` | nowa część pod istniejącym poradnikiem, w obu wersjach językowych |
 | `/napisz` | wiadomość jako bot: zwykły tekst albo z tytułem i banerem (`ozdobna`) |
-| `/napisz-do` | prywatna wiadomość od bota z banerem; kto pisał, widać na `bot-logs` |
+| `/napisz-do` | prywatna wiadomość od bota z banerem, tłumaczona na język odbiorcy; kto pisał, widać na `bot-logs` |
 | `/dodaj wydarzenie` | zapisy z przyciskami i przypomnienie 30 minut przed startem (czas UTC) |
 | `/serwer kategoria`, `/serwer kanal` | nowa kategoria lub kanał z szablonu dostępu |
 | `/serwer edytuj` | nazwa, opis i tryb wolny kanału |

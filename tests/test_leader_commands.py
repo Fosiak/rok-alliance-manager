@@ -394,11 +394,12 @@ def test_new_guide_versions_are_paired():
     run(scenario)
 
 
-def recipient(w):
+def recipient(w, *roles):
     person = MagicMock(spec=discord.Member, id=7, bot=False, mention="<@7>")
     person.guild = MagicMock(icon=None)
     person.guild.name = "Faryzeusze"
     person.send = AsyncMock()
+    person.roles = [w.roles[key] for key in roles]
     return person
 
 
@@ -423,6 +424,61 @@ def test_private_message_is_previewed_and_sent_once_confirmed(signed, name):
         assert banner.image.url == "attachment://leadership.png"
         assert (body.title, body.author.name) == ("Brawo", "Faryzeusze")
         assert name in body.fields[0].name
+
+    run(scenario)
+
+
+@pytest.mark.parametrize(
+    ("roles", "language", "version", "expected"),
+    [
+        (("english",), "pl", None, ["Title"]),
+        (("polish",), "pl", None, ["Tytuł"]),
+        (("polish",), "en", None, ["Tytuł"]),
+        (("polish", "english"), "pl", None, ["Tytuł"]),
+        ((), "pl", None, ["Tytuł"]),
+        ((), "pl", "translated", ["Title"]),
+        (("english",), "pl", "own", ["Tytuł"]),
+        (("english",), "pl", "both", ["Tytuł", "Title"]),
+    ],
+)
+def test_private_message_matches_recipient_language(roles, language, version, expected):
+    async def scenario(bot):
+        w, cog = world(), Publishing(bot)
+        person, item = recipient(w, *roles), click(w, "r4")
+        item.user.display_name = "Wódz"
+        item.response.send_modal = AsyncMock()
+        titles = {"pl": ("Tytuł", "Treść"), "en": ("Title", "Text")}
+        bot.translator.translate = AsyncMock(side_effect=lambda _t, _x, target: titles[target])
+        draft = await opened(
+            cog, "write_private", item, osoba=person, jezyk=language, wersja=version
+        )
+        title, text = titles[language]
+        draft = replace(draft, **{f"title_{language}": title, f"text_{language}": text})
+        preview = click(w, "r4")
+        await cog.preview(preview, draft)
+        assert "Wysłano" in await shown(preview)["view"]._confirm(click(w, "r4"))
+        sent = person.send.await_args.kwargs["embeds"][1:]
+        assert [e.title for e in sent] == [e.title for e in shown(preview)["embeds"][1:]]
+        assert [e.title for e in sent] == expected
+
+    run(scenario)
+
+
+def test_failed_translation_never_sends_polish_text_instead():
+    async def scenario(bot):
+        bot.translator = Translator("")
+        w, cog = world(), Publishing(bot)
+        person, preview = recipient(w, "english"), click(w, "r4")
+        draft = Draft(
+            "dm_info", title_pl="T", text_pl="x", recipient=person, only_translation=True
+        )
+        await cog.preview(preview, draft)
+        assert "Brakuje wersji EN" in shown(preview)["content"]
+        view = shown(preview)["view"]
+        assert view.accept not in view.children
+        assert "title_en" in view._edit().inputs
+        assert "nic nie wysłano" in await cog.publish(click(w, "r4"), draft)
+        person.send.assert_not_awaited()
 
     run(scenario)
 
